@@ -1,0 +1,14 @@
+grid,era,first_cycle,last_cycle,n_cycles,n_pairs,change
+12km,E0,2026092218,2026093018,23,523964,"dry hydrostatic 20 lev, hybrid init, early tests period"
+12km,E1,2026100706,2026101112,17,421033,"dry hydrostatic, relaxation width 15 (cron production start)"
+12km,E2,2026101118,2026101818,29,824320,"exact init balance, surface-pressure relaxation"
+12km,E3,2026101900,2026102018,8,230679,exact-free init balance (power-1.4 levels from 20261020_18)
+12km,E4,2026102100,2026102512,19,877554,verified product = moist NH 40-level forecast_nhm (frozen edges)
+12km,E5,2026102518,2026110606,47,2148671,+ sounding-void first-guess blend J5
+12km,E6,2026110612,2026112918,92,4094736,+ GFS absolute lateral edges
+3km,C0,2026100906,2026101112,10,261241,"dry NH nest, hybrid init"
+3km,C1,2026101118,2026101218,5,143732,"exact init, relaxation width 60"
+3km,C2,2026101300,2026101818,24,985589,moist nest in forecast_nhm (Kessler; +ice 20261015_06)
+3km,C3,2026101900,2026102512,27,1141471,exact-free init (power-1.4 levels from 20261020_18)
+3km,C4,2026102518,2026110606,47,2191826,+ sounding-void blend J5
+3km,C5,2026110612,2026112918,90,3753881,+ GFS absolute edges (through the 12 km parent)

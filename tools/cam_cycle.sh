@@ -198,6 +198,16 @@ step "3 km forecast" python -u "$ROOT/src/forecast.py" --run-dir "$D3" --hours "
     --nh-physics step --levels 40 --boundary-forecast "$BFC" \
     --deadline-min "$LEFT_MIN" $CAM_RELAX $CAM_MOIST_ARGS $INIT3_ARGS ${NWP_CAM_ARGS:-} || true
 
+# 3b. Output bias correction for this run (tools/pp_correct.py, test PP1,
+# 2026-12-01: 3 km 2 m dewpoint only). Writes $D3/postproc.json, the offsets
+# to subtract per lead; the forecast file is not touched. Never changes STATUS.
+if [ -f "$D3/forecast.npz" ]; then
+    keep=$STATUS
+    step "postproc offsets" python -u "$ROOT/tools/pp_correct.py" apply --grid 3km \
+        --cycle "$RUN" --run-dir "$D3" || true
+    STATUS=$keep
+fi
+
 # Compute ledger (docs/COMPUTE_LEDGER.md): one line per run, kept with the logs.
 log_compute() {   # script, threads
     local f="$LOGDIR/compute_hours.csv" wall

@@ -1,8 +1,9 @@
 # Post-Processing: Correcting Physics Output with Learned Patterns
 
-Status: adaptive bias correction implemented and tested (`src/postproc/`).
-Learned (NN) post-processing designed, not built — it is blocked on data that
-does not exist yet.
+Status (2026-12-01): adaptive bias correction is in production for ONE
+variable, 3 km 2 m dewpoint (`tools/pp_correct.py`, test PP1). 2 m T on both
+grids and 12 km dewpoint are being re-tested (PP1b). Learned (NN)
+post-processing is designed, not built.
 
 ## The idea
 
@@ -70,6 +71,49 @@ The fourth row is the important one. With unbiased random error there is
 nothing systematic to remove, and the corrector is correctly near-neutral. A
 method that showed large gains there would be fitting noise — and would
 destroy signal on real data.
+
+## Stage 1b — in production (2026-12-01)
+
+**Test PP1** (`pp1_predictions.txt`, md5 f136eef2a8eae825b913528c55b4cd21) was a
+rolling-origin backtest on the archive to 2026-11-29 18Z. It obeyed the
+production causality rule: a cycle is verified at the first verify cron slot
+(05:10, 11:10, 17:10, 23:10 UTC) at or after cycle + 26 h, so the lag is
+always 30 h. Parameters were tuned on 2026-11-06 12Z..11-17 18Z, the decision
+was made on 11-18..11-29, and era E5/C4 was a frozen-parameter check.
+Held-out RMSE ratios, corrected/raw:
+
+| grid | variable | arm | ratio | ships |
+|---|---|---|---|---|
+| 3 km | 2 m Td | DOM: domain-wide Kalman on (cycle hour, lead), q = 0.05 | 0.963 | **yes** |
+| 12 km | 2 m T | KF-SC: station x cycle hour x lead, q = 0.0025 | 0.923 | PP1b |
+| 3 km | 2 m T | KF-SC | 0.906 | PP1b |
+| 12 km | 2 m Td | KF-SC | 0.937 | PP1b |
+| both | 10 m wind | best arm DOM | 1.006 | no |
+| both | MSLP | KF-S | 0.99–1.00 (E5/C4: 1.12–1.13) | no |
+
+T and 12 km Td failed only the registered noise control. That control
+demeans and then shuffles, which makes the fake errors anticorrelated across
+days and penalises any averaging corrector by about 4 % (erratum E1). The user
+kept the registered result. **PP1b** (`pp1b_predictions.txt`, md5
+0aac52a8e46512b0128d169962fe0e38) re-tests those three arms on cycles from
+2026-11-30, using an unbiased sign-flip control.
+
+**Production pipeline.**
+- `daily.sh verify` runs `pp_correct.py update`. It scores each corrected
+  run live (raw against corrected, written to
+  `data/status/postproc_scores.csv` and `postproc.md`), then folds the newly
+  verified cycles into `data/postproc/state_<arm>.json`.
+- `cam_cycle.sh` step 3b runs `pp_correct.py apply`, which writes
+  `<3 km run>/postproc.json`: the offset per lead
+  (corrected = raw − offset, the same at every point).
+- The state resets when the model era (`docs/model_eras.csv`) or the
+  version fingerprint (`src/run_version.py`) changes.
+- A replay of the 90 current-era cycles reproduced the backtest's offsets
+  exactly (1,968 offsets, maximum difference 0).
+
+The weekly systematic-error report (`tools/weekly_report.py`, which runs
+`pp_extract.py` and then `error_report.py`) proposes tests for the patterns
+that persist. It never changes a setting.
 
 ## Stage 2 — learned post-processing (designed)
 

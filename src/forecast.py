@@ -827,6 +827,7 @@ def main():
                    help="Stop integrating after this many minutes of wall "
                         "clock and write the hours reached (cycle budget)")
     args = p.parse_args()
+    args._parsed = dict(vars(args))   # as parsed, for the version sidecar (run_version.py)
 
     # DEFAULTS CHANGED 2026-10-03 (user decision after the holdout, test AN):
     # upwind3 advection, the force-restore land surface, and a land/sea
@@ -1308,6 +1309,11 @@ def _write_forecast(args, run_dir, snaps, info, lev, terrain, meta0, source):
     t_w = time.time()
     save = np.savez_compressed if level is None else \
         (lambda path, **kw: _savez_level(path, level, **kw))
+    try:                       # a sidecar from an earlier attempt must not outlive it
+        import run_version
+        run_version.clear(out)
+    except Exception:          # noqa: BLE001 -- versioning never stops a forecast
+        pass
     save(
         out,
         times_s=np.array([s[0] for s in snaps]),
@@ -1339,6 +1345,18 @@ def _write_forecast(args, run_dir, snaps, info, lev, terrain, meta0, source):
     print(f"  output         : {np.dtype(dtype).name}, "
           f"{'zlib 6 (savez_compressed)' if level is None else f'zlib {level}'}, "
           f"{out.stat().st_size / 1e6:.0f} MB in {time.time() - t_w:.0f} s")
+    # Which model made this file (track "Versioning", 2026-12-01): a sidecar
+    # <out stem>.version.json that verify.py carries into every match. No effect
+    # on the forecast; any failure is a warning.
+    try:
+        import run_version
+        run_version.stamp(out, args, run_version.grid_of(np.shape(terrain), nz=len(lev.sigma)),
+                          extra={"cycle": str(meta0.get("run_time", "")),
+                                 "run_dir": run_dir.name, "source": source,
+                                 "stopped": info.get("stopped", ""), "snapshots": len(snaps),
+                                 "hours_reached": float(snaps[-1][0]) / 3600.0})
+    except Exception as e:     # noqa: BLE001
+        print(f"  WARNING: version sidecar skipped ({type(e).__name__}: {e})")
     print("Next: verify once the forecast window has closed "
           "(src/verify_pending.py).")
     stopped = info.get("stopped", "")

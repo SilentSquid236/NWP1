@@ -165,6 +165,12 @@ if [ "$MODE" = "verify" ]; then
     keep=$STATUS
     step scoreboard python -u "$ROOT/tools/scoreboard.py" "$DATA" || true
     STATUS=$keep
+    # Output bias correction (tools/pp_correct.py, test PP1, 2026-12-01): score
+    # the runs it corrected, then fold the newly verified cycles into its state.
+    # Writes data/postproc/ and data/status/postproc*. Never changes the status.
+    keep=$STATUS
+    step postproc python -u "$ROOT/tools/pp_correct.py" update || true
+    STATUS=$keep
     echo "=== done  $(date -u +%FT%TZ)  status=$STATUS" >> "$LOG"
     exit "$STATUS"
 fi

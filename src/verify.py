@@ -56,6 +56,10 @@ import signal
 import numpy as np
 
 import config
+try:                     # the forecast's version sidecar (run_version.py); never fatal
+    import run_version
+except Exception:        # noqa: BLE001
+    run_version = None
 
 # Where is it stuck? `kill -USR1 <pid>` prints a traceback of every thread to
 # stderr and the process carries on. Nothing to install, which matters on a
@@ -408,12 +412,23 @@ def verify(forecast_path, archive_root, run_time=None, window_min=30,
     valid_times = [run_time + timedelta(seconds=float(t)) for t in times_s]
     first, last = valid_times[0], valid_times[-1]
 
+    # Which model made the forecast (2026-12-01): its sidecar, written at forecast
+    # time, or for older runs the era from model_eras.csv. Never fatal.
+    model_version, ver = {"source": "unknown"}, {"fp": None}
+    try:
+        model_version, ver = run_version.model_version(
+            forecast_path, run_time, shape=np.shape(fc["terrain"]),
+            nz=len(np.atleast_1d(fc["sigma"])), data_dirs=(config.DATA_ROOT,))
+    except Exception as e:                                  # noqa: BLE001
+        model_version = {"source": "unknown", "error": f"{type(e).__name__}: {e}"}
+
     if verbose:
         print(f"  forecast       : {forecast_path}")
         print(f"  run time       : {run_time:%Y-%m-%d %H}Z")
         print(f"  valid times    : {len(valid_times)}, "
               f"{first:%H}Z to {last:%H}Z")
         print(f"  archive        : {paths['dir']}")
+        print(f"  model version  : {model_version.get('source')}, ver {ver}")
 
     # ---- 1. RAW OBSERVATIONS FIRST -------------------------------------
     #
@@ -471,7 +486,7 @@ def verify(forecast_path, archive_root, run_time=None, window_min=30,
 
     if all_matches:
         archive.append(all_matches, run_time=run_time,
-                       extra={"model": "primitive_sigma"})
+                       extra={"model": "primitive_sigma", "ver": ver})
 
     with open(paths["meta"], "w") as f:
         json.dump({
@@ -487,6 +502,7 @@ def verify(forecast_path, archive_root, run_time=None, window_min=30,
             "wind_operator": wind_operator,
             "surface_operator": surface_operator,
             "z0_operator": z0_src,
+            "model_version": model_version,
             "written": datetime.now(timezone.utc).isoformat(),
         }, f, indent=2)
 

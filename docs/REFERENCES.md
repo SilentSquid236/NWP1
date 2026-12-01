@@ -81,6 +81,8 @@ Dudhia, J., 1989: Numerical study of convection observed during the Winter Monso
 
 ECMWF, 2026: cfgrib. GitHub repository, accessed 26 September 2026, https://github.com/ecmwf/cfgrib.
 
+Efron, B., 1979: Bootstrap methods: Another look at the jackknife. *Ann. Stat.*, **7**, 1–26, https://doi.org/10.1214/aos/1176344552.
+
 Emanuel, K. A., 1994: *Atmospheric Convection*. Oxford University Press, https://doi.org/10.1093/oso/9780195066302.001.0001.
 
 Harris, C. R., and Coauthors, 2020: Array programming with NumPy. *Nature*, **585**, 357–362, https://doi.org/10.1038/s41586-020-2649-2.
@@ -106,6 +108,8 @@ Klemp, J. B., W. C. Skamarock, and J. Dudhia, 2007: Conservative split-explicit 
 Koch, S. E., M. desJardins, and P. J. Kocin, 1983: An interactive Barnes objective map analysis scheme for use with satellite and conventional data. *J. Climate Appl. Meteor.*, **22**, 1487–1503, https://doi.org/10.1175/1520-0450(1983)022<1487:AIBOMA>2.0.CO;2.
 
 Kopp, G., and J. L. Lean, 2011: A new, lower value of total solar irradiance: Evidence and climate significance. *Geophys. Res. Lett.*, **38**, L01706, https://doi.org/10.1029/2010GL045777.
+
+Kunsch, H. R., 1989: The jackknife and the bootstrap for general stationary observations. *Ann. Stat.*, **17**, 1217–1241, https://doi.org/10.1214/aos/1176347265.
 
 Laprise, R., 1992: The Euler equations of motion with hydrostatic pressure as an independent variable. *Mon. Wea. Rev.*, **120**, 197–207, https://doi.org/10.1175/1520-0493(1992)120<0197:TEEOMW>2.0.CO;2.
 
