@@ -31,10 +31,10 @@ cd7d0f085e4d3284    173203  docs/nh2d_density_current.png
 8edbeb1f9f90e5b7     88994  docs/nh2d_mass_mountain_wave.png
 25bdef4fd9603cc4    116736  docs/nh3d_terrain_rest.png
 e06461aa727cc0a8      9239  docs/POSTPROCESSING.md
-053965bb5c7838aa    154321  docs/PROBLEMS.md
+607f7f2cd17fc63a    155005  docs/PROBLEMS.md
 7fb6bee31228f570     65017  docs/PROMPT_LOG.md
 4059bafc3079e7f0     21877  docs/REFERENCES.md
-08d391f642d123aa    475343  docs/RESEARCH_LOG.md
+bd72da2b27096244    478546  docs/RESEARCH_LOG.md
 bf17820767386e75     85879  docs/s3_backend_cost.png
 2ad8f171b4d38426    226489  docs/skew_compare.png
 78c3574bb1b0dd88      4845  docs/STABILITY.md
@@ -155,7 +155,7 @@ f2ade9ddf327f9ec      4662  src/dynamics/test_sigma_levels.py
 084a3dad35f43163      7189  src/dynamics/turbulence.py
 0912dc3ca37c39e5      4669  src/dynamics/vertical.py
 11ea32d1050e29c3      7067  src/dynamics/visualize_instability.py
-35c842b09981a2be     75014  src/forecast.py
+b3b000da3d152be2     75674  src/forecast.py
 72920dad90f90394     21010  src/ingest_hrrr.py
 b91684cfa553337c     14557  src/ingest_obs.py
 dc26fb241d4dec8a     22477  src/make_maps.py
@@ -192,7 +192,7 @@ de2b8c0690a4a69f      4990  src/verification/surface_similarity.py
 5e5e6393c53e4d19      9139  src/verification/test_sigma_operator.py
 c3be41c4943ff759      5028  src/verification/test_surface_similarity.py
 933757678e143d18     13300  src/verification/test_verification.py
-e6465bd7ce9a82b8     26853  src/verify.py
+471b4c264bd00ceb     27321  src/verify.py
 338988a233fc83c4      6446  src/verify_pending.py
 5dfc378e30815a83      1725  test_env.py
 ba78b19cb97eba18      7406  test_netpolicy.py
@@ -214,6 +214,7 @@ ea8ab0134cf406a9      4032  tools/budget28.py
 3c40fddf5ae8209f      1133  tools/compare_forecasts.py
 9141cb73798e0239      3083  tools/convection_check.py
 843a10224afd919b     12946  tools/daily.sh
+5f89ea77fb6ea8a8     10953  tools/dedupe_links.py
 2396001504e2f24a      4305  tools/edge_diag.py
 db1835c715fe2703     61341  tools/error_report.py
 c4cb3526b7e6e2d4      1544  tools/fetch_boundaries.py
@@ -234,6 +235,7 @@ cc6aefb8d58e8372      3406  tools/plot_cam_land.py
 7580c153345a99f5      7644  tools/pp_extract.py
 18855e1438bfbd9d      3800  tools/precip_scores.py
 45e8d2a8e14a5c73      4712  tools/problem.py
+1f6fcdff9ec418fe      3271  tools/prune_maps.py
 6c96dc317323396d      3990  tools/pull.sh
 d25af261f57c7cf2      5878  tools/ring_profile.py
 ef462f5c37027a99      2703  tools/score_by_lead.py

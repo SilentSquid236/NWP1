@@ -40,6 +40,7 @@ archive of analyses.
 import argparse
 import gzip
 import json
+import os
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone
@@ -457,8 +458,16 @@ def verify(forecast_path, archive_root, run_time=None, window_min=30,
     # ---- 2. THE FORECAST, BESIDE THEM ----------------------------------
     # (copy_forecast=False for the 3 km runs: 1.6 GB each, and they stay in
     # tensors_3km beside their verified.json; P-75)
+    # A hard link, not a copy (resource audit 2026-12-01): the copy duplicated
+    # every 12 km product (~330 MB a cycle) on disk and in the push to wx.
+    # forecast.py writes through a temporary file and os.replace, so a later
+    # rerun of the run directory gets a new inode and never alters this
+    # archived link. Other filesystems fall back to a copy.
     if copy_forecast and not paths["forecast"].exists():
-        shutil.copy2(forecast_path, paths["forecast"])
+        try:
+            os.link(forecast_path, paths["forecast"])
+        except OSError:
+            shutil.copy2(forecast_path, paths["forecast"])
 
     # ---- 3. DERIVED: parse, QC, match ----------------------------------
     obs = fetchers.parse_asos_csv(text)

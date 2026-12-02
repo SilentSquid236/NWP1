@@ -46,6 +46,7 @@ The forecast in between is ours: our equations, our numerics, our errors.
 
 import argparse
 import faulthandler
+import os
 import signal
 import sys
 import time
@@ -1314,32 +1315,43 @@ def _write_forecast(args, run_dir, snaps, info, lev, terrain, meta0, source):
         run_version.clear(out)
     except Exception:          # noqa: BLE001 -- versioning never stops a forecast
         pass
-    save(
-        out,
-        times_s=np.array([s[0] for s in snaps]),
-        u=np.stack([s[1] for s in snaps]).astype(dtype, copy=False),
-        v=np.stack([s[2] for s in snaps]).astype(dtype, copy=False),
-        theta=np.stack([s[3] for s in snaps]).astype(dtype, copy=False),
-        pi=np.stack([s[4] for s in snaps]).astype(dtype, copy=False),
-        output_dtype=np.array(np.dtype(dtype).name),
-        sigma=lev.sigma,
-        p_top=lev.p_top,
-        terrain=terrain,
-        lat=meta0.get("lat"), lon=meta0.get("lon"),
-        run_time=meta0.get("run_time", np.array("")),
-        source=np.array(source),
-        hours_requested=args.hours,
-        stopped=np.array(info.get("stopped", "")),
-        wall_s=info.get("wall_s", np.nan),
-        **({"tg": np.stack(info["tg"])} if info.get("tg") else {}),
-        # the drag's roughness length (m), so verification can use the model's own
-        **({"z0": np.broadcast_to(np.asarray(args._z0_map, dtype=np.float32), np.shape(terrain)).copy()}
-           if getattr(args, "_z0_map", None) is not None else {}),
-        **({"qv": np.stack([q[0] for q in info["q"]]).astype(dtype, copy=False),
-            "qc": np.stack([q[1] for q in info["q"]]).astype(dtype, copy=False),
-            "qr": np.stack([q[2] for q in info["q"]]).astype(dtype, copy=False),
-            "rain": np.stack(info["rain"])} if info.get("q") else {}),
-    )
+    # Written to a temporary name, then renamed (resource audit 2026-12-01):
+    # a killed write can no longer leave a truncated file at the final name
+    # that later steps would skip as done, and a rewrite gets a new inode, so
+    # verify.py's hard-linked archive copy of an earlier run keeps its content.
+    # The name ends in .npz because np.savez_compressed would append it.
+    tmp = out.with_name(f".{out.stem}.tmp{os.getpid()}.npz")
+    try:
+        save(
+            tmp,
+            times_s=np.array([s[0] for s in snaps]),
+            u=np.stack([s[1] for s in snaps]).astype(dtype, copy=False),
+            v=np.stack([s[2] for s in snaps]).astype(dtype, copy=False),
+            theta=np.stack([s[3] for s in snaps]).astype(dtype, copy=False),
+            pi=np.stack([s[4] for s in snaps]).astype(dtype, copy=False),
+            output_dtype=np.array(np.dtype(dtype).name),
+            sigma=lev.sigma,
+            p_top=lev.p_top,
+            terrain=terrain,
+            lat=meta0.get("lat"), lon=meta0.get("lon"),
+            run_time=meta0.get("run_time", np.array("")),
+            source=np.array(source),
+            hours_requested=args.hours,
+            stopped=np.array(info.get("stopped", "")),
+            wall_s=info.get("wall_s", np.nan),
+            **({"tg": np.stack(info["tg"])} if info.get("tg") else {}),
+            # the drag's roughness length (m), so verification can use the model's own
+            **({"z0": np.broadcast_to(np.asarray(args._z0_map, dtype=np.float32), np.shape(terrain)).copy()}
+               if getattr(args, "_z0_map", None) is not None else {}),
+            **({"qv": np.stack([q[0] for q in info["q"]]).astype(dtype, copy=False),
+                "qc": np.stack([q[1] for q in info["q"]]).astype(dtype, copy=False),
+                "qr": np.stack([q[2] for q in info["q"]]).astype(dtype, copy=False),
+                "rain": np.stack(info["rain"])} if info.get("q") else {}),
+        )
+        os.replace(tmp, out)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
     print(f"\nWrote {len(snaps)} snapshots -> {out}  ({info.get('stopped')}, "
           f"{info.get('wall_s', float('nan'))/60:.1f} min)")
     print(f"  output         : {np.dtype(dtype).name}, "
