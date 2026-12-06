@@ -93,6 +93,17 @@ class PrimitiveSigma:
         # Horizontal advection scheme: "centred2" (default) or "upwind3"
         # (third-order upwind-biased; P-67 test AL).
         self.advection = "centred2"
+        # What the del^4 diffusion of theta acts on (P-90, test P90). "tref"
+        # (default since 2026-12-06, test P90): theta minus theta_ref(p), the
+        # level-mean temperature interpolated in ln p to each cell's own
+        # pressure. "level_mean" (the model before): theta minus its mean on
+        # each sigma surface. Over terrain a sigma surface spans a range of
+        # pressure, so "level_mean" mixes air of different theta across the
+        # slope and makes wind from an atmosphere at rest: 0.0125 m/s in 12 h
+        # over the real 12 km terrain, all of the drift once blamed on the
+        # sigma pressure-gradient force (RESEARCH_LOG 2026-09). "tref" holds
+        # that atmosphere to 5e-11 m/s.
+        self.theta_diffusion = "tref"
         self.stochastic = stochastic
 
         # Reference-state pressure-gradient force. The plain form is stable on
@@ -292,6 +303,33 @@ class PrimitiveSigma:
         self._u_ref = xp.copy(xp.asarray(uu)) if xp.name == "torch" else uu.copy()
         self._v_ref = xp.copy(xp.asarray(vv)) if xp.name == "torch" else vv.copy()
 
+    def _theta_ref(self, T_ref, pi, xp):
+        """
+        theta_ref(p) = T(p) (P0/p)^kappa at every point (P-90).
+
+        T(p) is the level-mean temperature T_ref (one value per sigma level,
+        the reference the pressure-gradient force uses), placed at the
+        level-mean pressures and interpolated piecewise-linearly in ln p to
+        each point's own pressure, extrapolated linearly beyond the top and
+        bottom levels. For an isothermal atmosphere T(p) is constant and
+        theta - theta_ref is exactly zero, at rest over any terrain.
+        """
+        p = self.lev.pressure(pi)
+        x = xp.log(p)
+        xb = xp.log(xp.mean(p, axis=(1, 2)))
+        nz = self.lev.nz
+        slope = (T_ref[1:] - T_ref[:-1]) / (xb[1:] - xb[:-1])
+        # j = the segment [xb[j], xb[j+1]] holding x; the end segments extend
+        # beyond the end levels
+        if xp.name == "torch":
+            import torch
+            j = torch.bucketize(x, xb.contiguous(), right=True) - 1
+            j = torch.clamp(j, 0, nz - 2)
+        else:
+            j = np.clip(np.searchsorted(xb, x, side="right") - 1, 0, nz - 2)
+        T = T_ref[j] + slope[j] * (x - xb[j])
+        return T * (P0 / p) ** KAPPA
+
     def tendencies(self, u, v, theta, pi):
         gr, lev = self.grid, self.lev
         xp = xp_of(u, theta, pi)
@@ -331,7 +369,10 @@ class PrimitiveSigma:
         if self.hyper > 0:
             du = du + hyperdiffusion(u, gr, self.hyper)
             dv = dv + hyperdiffusion(v, gr, self.hyper)
-            th_ref = xp.mean(theta, axis=(1, 2), keepdims=True)
+            if self.theta_diffusion == "tref":
+                th_ref = self._theta_ref(T_ref, pi, xp)
+            else:
+                th_ref = xp.mean(theta, axis=(1, 2), keepdims=True)
             dth = dth + hyperdiffusion(theta - th_ref, gr, self.hyper)
             # (divergence damping, when on, follows this block)
             # NOTE: no diffusion on pi. Hyperdiffusion is only conservative on

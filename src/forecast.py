@@ -682,6 +682,11 @@ def main():
     p.add_argument("--hyper-factor", type=float, default=1.0,
                    help="Multiply the recommended hyperdiffusion coefficient "
                         "(P-60 test T)")
+    p.add_argument("--theta-diffusion", choices=("tref", "level_mean"), default=None,
+                   help="What the del^4 diffusion of theta acts on in the sigma core "
+                        "(P-90, test P90): theta minus theta_ref(p) (tref), or theta "
+                        "minus its mean on each sigma surface (level_mean, the model "
+                        "before 2026-12). Default: tref, the core default since 2026-12-06")
     p.add_argument("--div-damp", type=float, default=0.0064,
                    help="Divergence damping, as C in nu = C dx dy / dt "
                         "(Skamarock and Klemp 1992); 0 is off (P-60 tests V, W)")
@@ -1085,6 +1090,10 @@ def main():
         print(f"  surface heat   : {model.surface_heating}")
     model.conv_scheme = args.conv_scheme
     model.advection = args.advection
+    if args.theta_diffusion is not None:
+        model.theta_diffusion = args.theta_diffusion
+    if getattr(model, "theta_diffusion", None) is not None:
+        print(f"  theta diffusion: {model.theta_diffusion} (P-90)")
     if args.advection != "centred2":
         print(f"  advection      : {args.advection} (horizontal)")
     model.conv_mix_momentum = not args.no_conv_momentum

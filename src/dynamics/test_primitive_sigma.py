@@ -68,10 +68,15 @@ def test_rest_over_terrain():
     m.run(6 * 3600, dt=m.max_dt())
 
     umax = max(np.abs(m.u).max(), np.abs(m.v).max())
-    ok = umax < 2.0 and np.isfinite(m.u).all()
-    report("rest over a 1200 m mountain stays near rest (6 h)", ok,
-           f"spurious max|u| {umax:.3f} m/s over "
-           f"{h.max():.0f} m terrain (sigma PGF cancellation error)")
+    # Threshold was 2.0 m/s until 2026-12-06. Test P90 (P-90) found that the
+    # whole drift (0.002 m/s here) came from diffusing theta minus its level
+    # mean along sigma surfaces, not from the pressure-gradient force; with
+    # theta_diffusion "tref" (the default) the state stays at rest to
+    # round-off, so the test now guards that.
+    ok = umax < 1e-6 and np.isfinite(m.u).all()
+    report("rest over a 1200 m mountain stays at rest (6 h)", ok,
+           f"spurious max|u| {umax:.2e} m/s over "
+           f"{h.max():.0f} m terrain (theta diffusion {m.theta_diffusion})")
 
 
 # ---------------------------------------------------------------------------

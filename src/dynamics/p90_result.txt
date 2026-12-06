@@ -1,0 +1,56 @@
+Test P90 -- result (2026-12-06). Predictions: p90_predictions.txt (md5 b1f4e781),
+written before any production code changed. Cloud container, NumPy, 2 cores
+shared by two runs at a time. Driver: p90_rest_test.py. Raw: p90_results.jsonl.
+Terrain: 3 km ETOPO area-averaged to the production 12 km grid (97 x 110),
+raw slope 0.0465, smoothed in 11 passes to 0.0081 (limit 0.0086), max 878 m.
+Spurious max |u| (m/s). OLD = level mean (production until now), NEW = tref,
+OFF = no hyperdiffusion (the pressure-gradient force alone).
+
+                                   OLD        NEW        OFF
+R1 1200 m Gaussian, 6 h         1.93e-3    7.0e-11    7.2e-11
+                   12 h         3.01e-3    6.8e-11    8.0e-11
+R1 2500 m          6 h          3.97e-3    5.9e-11    8.3e-11
+                   12 h         6.16e-3    7.3e-11    8.6e-11
+R1 4000 m          6 h          6.27e-3    6.9e-11    9.2e-11
+                   12 h         9.71e-3    8.2e-11    9.0e-11
+R2 real terrain, isothermal 1 h 1.64e-3    3.2e-11    3.4e-11
+                   12 h         1.25e-2    5.4e-11    8.3e-11
+R3 real terrain, standard  1 h  9.42e-3    9.51e-3    9.43e-3
+   atmosphere          12 h     6.65e-3    4.78e-3    4.66e-3
+R4 = R2 with column physics 12 h 1.25e-2   5.4e-11    8.3e-11
+
+Q1  HELD. OLD reproduces the RESEARCH_LOG table of 2026-09 (0.002/0.004/0.006
+    at 6 h, 0.003/0.006/0.009 at 12 h) to within 8 %.
+Q2  HELD. NEW < 1e-10 in every isothermal case, the same as OFF. The whole
+    drift recorded in 2026-09 as "sigma-coordinate truncation error, linear
+    in slope" was the theta diffusion; with isothermal air and the
+    level-mean reference the PGF itself balances to round-off.
+Q3  HELD. R2 OLD 0.0125 m/s at 12 h, above R1 4000 m (0.0097), in 0.01-1.
+Q4  HALF FAILED. NEW is within 1.03x of OFF (predicted within 1.5x: held),
+    but only 0.72x OLD at 12 h (predicted <= 0.5x: failed). With a lapse
+    rate the residual is mostly the pressure-gradient force's own error
+    (OFF 4.7e-3) and the diffusion added only ~2e-3 to it; NEW removes
+    94 % of that addition (NEW - OFF = 1.2e-4).
+Q5  HELD, trivially: on flat ground at uniform p_s the two diffused fields
+    differ by a constant on each level, and del^4 of a constant is zero;
+    tendencies identical (difference 0.0).
+Q6  HELD. test_primitive_sigma.py 8/8 with tref as default, every line
+    identical to the old run except rest over a 1200 m mountain, 0.002 ->
+    0.000 m/s. That test is now tightened from < 2 m/s to < 1e-6 m/s; it
+    fails with level_mean (2.2e-3) and passes with tref (3.5e-11).
+Q7  HELD for the tendency (median of 15 x 5 calls: 0.0638 -> 0.0664 s,
+    +4.1 %); a 10-step timing with physics, 3 reps, gave +10.7 % but
+    varied by 13 % between reps (two runs sharing 2 cores).
+    The first version (19 np.where passes) was replaced before Q7 by a
+    searchsorted lookup, equal to it exactly (max difference 0.0 K); the
+    torch path (torch.bucketize) could not be run here (no torch in the
+    container) and is first exercised by the server check.
+
+Adoption rule: NEW >= 10x lower than OLD on R2 and R4 (2e8x), Q5 and Q6
+held, cost within 15 %. ADOPTED: PrimitiveSigma.theta_diffusion defaults to
+"tref"; forecast.py --theta-diffusion level_mean restores the old form.
+
+Not measured here: Q8, the real-data check (p90_job.sh on the server). The
+effect is a few mm/s to ~1 cm/s per 12 h, far below forecast error, so the
+prediction is no change in skill beyond 1 %; any variable worse by > 2 %
+sends the default back.

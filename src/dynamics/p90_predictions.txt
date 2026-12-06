@@ -1,0 +1,61 @@
+Test P90 -- predictions (written 2026-12-06, before any production code was
+changed or any P90 run made). Problem P-90 (docs/PROBLEMS.md).
+
+Question. Does the production 12 km core (src/dynamics/primitive_sigma.py,
+dry hydrostatic, the run behind the analysis first guess) make wind from an
+atmosphere at rest over terrain because it diffuses theta minus its level
+mean along sigma surfaces? And does diffusing theta minus theta_ref(p)
+instead, as the Voronoi core now does, remove it without costing anything
+elsewhere?
+
+Arms (same model, same state, same dt):
+  OLD   theta_diffusion="level_mean"  (production today)
+  NEW   theta_diffusion="tref": diffuse theta - T_ref(p) (P0/p)^kappa, T_ref the
+        level-mean temperature (the T_ref the PGF already uses) interpolated
+        piecewise-linearly in ln p, at the level-mean pressures, to each cell's
+        own pressure; linear extrapolation beyond the end levels (the Voronoi
+        core held the end values; linear is exact for more profiles).
+  OFF   hyper = 0 (control: what the PGF alone does).
+
+Cases. Dynamics only (mixing, drag, convection off) unless stated; 20 sigma
+levels, power 1.4, lid 200 hPa, sponge 5 (production defaults); replicate
+edges; dt = max_dt().
+  R1  isothermal 260 K over the Gaussian mountains of rest_terrain_test.py
+      (1200, 2500, 4000 m, half-width 250 km, 90 x 88 at 12 km), 12 h.
+  R2  isothermal 260 K over REAL terrain: 3 km ETOPO averaged to the
+      production 12 km grid (97 x 110, 37-47.5 N, 82-66 W), smoothed by
+      geo.limit_slope to 0.0086 as forecast.py does, 12 h.
+  R3  as R2 but a standard atmosphere (6.5 K/km from 288 K at 1013.25 hPa,
+      isothermal above 11 km), 12 h.
+  R4  as R2 with the production column physics on (mixing, drag, dry
+      convective adjustment; default constructor arguments), 12 h.
+
+Predictions.
+  Q1  R1 OLD reproduces the recorded drift (RESEARCH_LOG: 0.002 / 0.004 /
+      0.006 m/s at 6 h, 0.003 / 0.006 / 0.009 at 12 h) to within 20 %.
+  Q2  R1 and R2 NEW: max |u| < 1e-6 m/s at 12 h, i.e. the whole recorded
+      "sigma-coordinate truncation error" of 2026-09 was the theta
+      diffusion. (Fails if the PGF leaves a residual of its own: then NEW
+      equals OFF, and the record's attribution stands in part.)
+  Q3  R2 OLD: max |u| at 12 h larger than R1 4000 m OLD (real terrain has
+      more short-wave structure, where del^4 acts), between 0.01 and 1 m/s.
+  Q4  R3: NEW max |u| <= 0.5 x OLD at 12 h, and NEW within a factor 1.5 of
+      OFF (the residual is then the PGF's, not the diffusion's).
+  Q5  Flat ground at uniform surface pressure: NEW and OLD tendencies
+      identical to round-off (max difference < 1e-12 of the theta tendency).
+  Q6  src/dynamics/test_primitive_sigma.py passes with NEW as default, all
+      tests that passed before.
+  Q7  Cost: a step with NEW within 10 % of a step with OLD (NumPy).
+
+Adoption rule (set now). Make "tref" the default of PrimitiveSigma (with
+forecast.py --theta-diffusion level_mean to restore the old form) if Q2 or
+Q4 shows NEW at least 10x lower than OLD on the real-terrain cases R2 and R4,
+Q5 and Q6 hold, and Q7 is within 15 %. Otherwise keep "level_mean" and
+record why.
+
+Real-data check (cannot be run from this session; script for the server).
+The change is expected to be far below forecast noise: 6-24 h dry 12 km
+forecasts from the same archived analyses, OLD vs NEW, verify.py RMSE of
+2 m T, 10 m wind and MSLP change by less than 1 % (prediction Q8). If any
+of the three is worse by more than 2 %, the default goes back to
+"level_mean".
