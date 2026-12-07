@@ -153,9 +153,16 @@ maps() {
 
 if [ "$MODE" = "verify" ]; then
     step verify python -u "$ROOT/src/verify_pending.py"
-    # Error maps for every run verified since its maps were last drawn.
+    # Error maps for every run verified since its maps were last drawn, but only
+    # inside the map retention window (tools/prune_maps.py deletes map folders of
+    # cycles older than NWP_MAP_KEEP_DAYS, default 14). Without this the loop
+    # redraws every pruned run on each verify: on 2026-12-02 it held daily.lock
+    # for 3+ h after the first prune and the 00Z cycle could not start.
+    MAP_CUT="$(date -u -d "-${NWP_MAP_KEEP_DAYS:-14} days" +%Y%m%d_%H)"
     for d in "$TENSORS"/obs_*; do
         [ -f "$d/verified.json" ] || continue
+        s="${d##*/obs_}"
+        [[ "$s" =~ ^[0-9]{8}_[0-9]{2}$ ]] && [[ "$s" < "$MAP_CUT" ]] && continue
         [ -f "$d/maps/index.html" ] && [ "$d/maps/index.html" -nt "$d/verified.json" ] && continue
         maps --run-dir "$d" --forecast "$(product_of "$d")" --products err_t,err_w
     done
