@@ -115,6 +115,10 @@ NWP_Deployment_Package/
 |   |   |-- nh3d.py                       # 3-D non-hydrostatic mass-coordinate core (NH3D) and its forecast adapter (NHModel, --core nh); CAM stage S2
 |   |   |-- nh3d_kernels.c                # S4: the NH core's dynamics as C/OpenMP kernels (acoustic substeps, tendencies, set-up), transcribed from nh3d.py
 |   |   |-- noise_ladder.py               # initial-noise amplitude threshold
+|   |   |-- p90_predictions.txt           # (unannotated)
+|   |   |-- p90_rest_test.py              # (unannotated)
+|   |   |-- p90_result.txt                # (unannotated)
+|   |   |-- p90_results.jsonl             # (unannotated)
 |   |   |-- primitive3d.py                # pressure-coordinate 3D core  [SUPERSEDED by sigma]
 |   |   |-- primitive_sigma.py            # THE CORE -- sigma primitive equations, prognostic p_s
 |   |   |-- probe_4000.py                 # hour-by-hour watch of the 4000 m failure
@@ -233,9 +237,11 @@ NWP_Deployment_Package/
 |   |-- compare_forecasts.py              # hour-by-hour difference between two forecast files (e.g. numpy vs torch)
 |   |-- convection_check.py               # where a state is statically unstable and how many adjustment sweeps it needs
 |   |-- daily.sh                          # one forecast cycle from cron (obs -> analysis -> forecast); `verify` mode scores closed windows
+|   |-- dedupe_links.py                   # (unannotated)
 |   |-- edge_diag.py                      # (unannotated)
-|   |-- error_report.py                 # weekly systematic-error report (day-block bootstrap); proposes tests, never changes settings
+|   |-- error_report.py                   # weekly systematic-error report (day-block bootstrap); proposes tests, never changes settings
 |   |-- fetch_boundaries.py               # fetches the Natural Earth lines ahead of time, or writes the bundled copy
+|   |-- gfs_edges.py                      # (unannotated)
 |   |-- lead_scores.py                    # pooled per-lead 2 m T and 10 m wind bias/RMSE for several archives to CSV (test AM figure; server paths)
 |   |-- locate28.py                       # where the 28 Sep divergences start: fastest wind, level and place by hour (P-67; server paths)
 |   |-- locate_growth.py                  # where a saved forecast starts to run away: largest change per snapshot, edge distance
@@ -245,13 +251,16 @@ NWP_Deployment_Package/
 |   |-- mslp_verify.py                    # (unannotated)
 |   |-- nest_check.py                     # S5: 3 km nested forecast against its interpolated 12 km driver, by edge band
 |   |-- newlog.py                         # append a dated research-log entry from the template
+|   |-- p90_compare.py                    # (unannotated)
+|   |-- p90_job.sh                        # (unannotated)
 |   |-- phase_scores.py                   # surface scores split by time of day: 2 m T bias/RMSE, 10 m wind ratio/RMSE (tests AJ, AK)
 |   |-- plot_cam_land.py                  # CAM S6c: figure of 2 m T, 10 m u and v RMSE by lead and day/night 2 m T bias, 3 km with land surface vs 12 km
 |   |-- plot_cam_skill.py                 # CAM S5g: figure of 2 m T, 10 m u and v RMSE by lead for the 3 km and 12 km arms
-|   |-- pp_correct.py                   # output bias correction in production (PP1: 3 km 2 m dewpoint); update after verify, apply writes <run>/postproc.json
-|   |-- pp_extract.py                   # compact verification table pp_<grid>.npz with per-cycle model fingerprints
+|   |-- pp_correct.py                     # output bias correction in production (PP1: 3 km 2 m dewpoint, domain Kalman on cycle hour x lead): update after verify, apply writes <run>/postproc.json
+|   |-- pp_extract.py                     # compact verification table pp_<grid>.npz (one row per cycle, station, variable, lead) with per-cycle model fingerprints
 |   |-- precip_scores.py                  # (unannotated)
 |   |-- problem.py                        # adds to and audits docs/PROBLEMS.md
+|   |-- prune_maps.py                     # (unannotated)
 |   |-- pull.sh                           # update from GitHub over curl -- no git needed on the server
 |   |-- ring_profile.py                   # (unannotated)
 |   |-- score_by_lead.py                  # verification RMSE and bias by variable and forecast hour, two archives side by side
@@ -260,12 +269,12 @@ NWP_Deployment_Package/
 |   |-- stale.py                          # flags measurements whose file moved after the number was taken
 |   |-- status_page.py                    # (unannotated)
 |   |-- status_push.sh                    # (unannotated)
-|   |-- test_error_report.py            # error_report tests: planted bias flagged, noise not, low-count cycles, PMSL units
-|   |-- test_pp_correct.py              # pp_correct tests: planted bias learned, era/fingerprint resets, no double ingest, cap, live score
+|   |-- test_error_report.py              # tests for error_report.py
+|   |-- test_pp_correct.py                # tests for pp_correct.py: planted bias learned, era/fingerprint resets, no double ingest, cap, live score
 |   |-- test_scoreboard.py                # scoreboard tests on a synthetic archive with known answers
 |   |-- tokens.py                         # token ledger: billed cost vs API-equivalent shadow price
 |   |-- tree.py                           # generates docs/STRUCTURE.md
-|   `-- weekly_report.py                # weekly cron driver: pp_extract.py, then error_report.py for both grids into data/status/
+|   `-- weekly_report.py                  # weekly cron driver: pp_extract.py, then error_report.py for both grids into data/status/
 |-- CLAUDE.md                             # READ FIRST -- brief for a fresh session: constraints, method, state
 |-- CLAUDE_SCIENCE.md                     # how to bring the project into Claude Science
 |-- README.md                             # project overview and how to run it
@@ -316,8 +325,6 @@ that was is not recoverable, which is the whole argument for the column.
 | `test_verify.py` | verification archiver | 7/7 | — |
 | `test_fetchers.py` | IEM / MRMS clients | 9/9 | 2026-09-10 |
 | `test_bias_correction.py` | post-processing | 7/7 | — |
-| `test_pp_correct.py` | production output bias correction | 12/12 | 2026-12-01 |
-| `test_error_report.py` | weekly systematic-error report | 29/29 | 2026-12-01 |
 | `test_netpolicy.py` | bandwidth policy | 9/9 | 2026-09-10 |
 
 ## Data flow

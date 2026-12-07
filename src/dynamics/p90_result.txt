@@ -54,3 +54,18 @@ Not measured here: Q8, the real-data check (p90_job.sh on the server). The
 effect is a few mm/s to ~1 cm/s per 12 h, far below forecast error, so the
 prediction is no change in skill beyond 1 %; any variable worse by > 2 %
 sends the default back.
+
+Q8 (2026-12-07; server, tools/p90_job.sh, scratch/p90; 2026-12-06T18:31Z to
+2026-12-07T05:15Z). Dry 12 km, 24 h, torch, exact-free start, 8 archived
+cycles 2026-12-03 18Z to 2026-12-05 12Z, both forms from the same analyses;
+16/16 forecasts and 16/16 verifications rc=0; 230 884 ASOS pairs per arm.
+                  level_mean      tref
+  MSLP RMSE       807.117 Pa      807.116 Pa
+  2 m T RMSE        4.321 K         4.321 K
+  10 m u RMSE       3.207 m/s       3.207 m/s
+  10 m v RMSE       3.024 m/s       3.024 m/s
+  Every lead 1-24 h: ratio 1.0000 at the printed precision, same pairs.
+  Forecast differences (p90_compare.py): rms difference of u at most 0.005
+  m/s (field's own 24 h change 1.4-3.8), theta 0.0007 K, surface pressure
+  0.04 Pa; largest single-point differences 1.8 m/s and 3.8 Pa.
+HELD: no variable changed by as much as 0.01 %. "tref" stays the default.

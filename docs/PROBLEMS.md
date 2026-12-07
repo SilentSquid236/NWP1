@@ -103,7 +103,7 @@ Open: the remaining night warm bias may need longwave cooling of the air itself 
 
 ## P-89 — GFS edge humidity read as relative to water when it is relative to ice
 
-**Category** A · **First seen** 2026-11-24 (prompt 272, website reflectivity) · **Status** FIXED (test RHI, awaiting push)
+**Category** A · **First seen** 2026-11-24 (prompt 272, website reflectivity) · **Status** OPEN (partly fixed: cf8ec50 live 12-01 18Z; mixed-phase convention and edge hydrometeors open)
 
 **Symptom.** Bands of simulated echo along the west and south-east edges of the 12 km product: 36-64 % of edge columns >= 15 dBZ, against 0-4 % in MRMS. The condensate (cloud ice and snow, up to 0.25 g/kg) sat at 200-475 hPa in the edge relaxation zone.
 
@@ -113,6 +113,8 @@ Open: the remaining night warm bias may need longwave cooling of the air itself 
 
 **Left open.** The interior still has 3-4 times the MRMS echo fraction at 12-24 h. The "GFS wetter aloft by 12-17 %" statement in the LV/GE notes was this bug.
 
+
+**Update 2026-12-02 (test ER).** The fix reached production only on 12-01 18Z (pushed as cf8ec50, server pulled late). On 16 storm cycles the fixed code rains 0.08 of the gauges in the edge band, 0.23 at 10-24 cells, 0.60 in the interior. GFS RH is a water/ice blend between 0 and about -20 °C, so converting it as pure ice leaves RH 2-4 points too dry in near-saturated air there. Reopened: take edge humidity from GFS SPFH instead of RH, and test adding GFS cloud and precipitation water (CLMR, ICMR, RWMR, SNMR, GRLE) to the frames. Narrowing the moisture zone (ER) costs 12-14 % in temperature and was not adopted.
 ---
 
 ## P-88 — GFS edges: a sea-level pressure shock in the first hour and a -1 hPa bias
@@ -1005,6 +1007,20 @@ The 3 km CAM scores 2.97 K against 3.22 K for AM. What stays open in P-59 is sha
 
 
 # FIXED
+
+## P-90 — Hyperdiffusion of theta along sigma surfaces makes wind over terrain from an atmosphere at rest
+
+**Category** B (and F: the 2026-09 drift was blamed on the coordinate) · **First seen** 2026-12-05 (Voronoi prototype, test V4a A1; the prototype is in the desktop working copy, not yet in the repository) · **Status** FIXED 2026-12-06 (default changed; real-data check Q8 held 2026-12-07)
+
+**Symptom.** In the Voronoi sigma core, an isothermal atmosphere at rest over a 2000 m Gaussian mountain, in exact hydrostatic balance, developed winds of 0.32 m/s after 1 day and 1.36 m/s after 5 days (level-5 mesh, ~240 km). The pressure-gradient force balanced to round-off (max |du/dt| 1.5e-15 m/s² at the start); all of the initial tendency (max |dθ/dt| 5.6e-6 K/s) came from the ∇⁴ diffusion of θ. With the diffusion off: 6.4e-12 m/s after 20 steps.
+
+**Cause.** The diffusion acts on θ minus its level mean along sigma surfaces. Over terrain a sigma surface spans a range of pressure, and θ varies with pressure even at rest, so the diffusion mixes air of different θ across the slope and makes the horizontal gradient the pressure-gradient force then answers.
+
+**In production (test P90, 2026-12-06; `src/dynamics/p90_predictions.txt` md5 b1f4e781, `p90_result.txt`).** `primitive_sigma.tendencies` did the same. Isothermal air at rest, 12 h, dynamics only: the 12 km Gaussian mountains of `rest_terrain_test.py` drift 0.0030 / 0.0062 / 0.0097 m/s (1200 / 2500 / 4000 m), and the real 12 km terrain (slope-limited ETOPO, 878 m) 0.0125 m/s. With the hyperdiffusion off, all of them hold to < 1e-10 m/s. So the drift recorded in 2026-09 as "sigma-coordinate truncation error, linear in slope" (RESEARCH_LOG, "Ruling out the coordinate") was this diffusion, not the coordinate. Small next to forecast error: millimetres to a centimetre per second in 12 h.
+
+**Fix.** `PrimitiveSigma.theta_diffusion = "tref"` (the default): diffuse θ − θ_ref(p), θ_ref = T(p)(P0/p)^κ, with T(p) the level-mean temperature the PGF already uses, placed at the level-mean pressures and interpolated piecewise-linearly in ln p (linear beyond the end levels). `forecast.py --theta-diffusion level_mean` restores the old form. The NH core (`nh3d.py`) has no θ hyperdiffusion and is unaffected.
+
+**Confirmed by.** Same cases with `tref`: < 1e-10 m/s in every isothermal case (real terrain 5.4e-11 at 12 h, with or without column physics), equal to the diffusion-off control. Standard atmosphere over the real terrain: 0.0048 m/s against 0.0047 with no diffusion and 0.0067 with the old form (the remainder is the PGF's own error). `test_primitive_sigma.py` 8/8; its rest-over-terrain test tightened from < 2 m/s to < 1e-6 (old form 2.2e-3: fails; new 3.5e-11). Tendency cost +4.1 %. NumPy and torch agree to 6e-13 K. Real data (Q8, 2026-12-07): dry 12 km 24 h forecasts from 8 archived cycles, both forms, 230 884 ASOS pairs each: MSLP, 2 m T, 10 m u and v RMSE identical to the third decimal at every lead (807.12 Pa, 4.321 K, 3.207 and 3.024 m/s).
 
 ## P-73 — S5g compared 12 km and 3 km arms that differed in roughness
 **Category** E · **First seen** 2026-10-07 · **Status** FIXED 2026-10-07 (interpretation corrected)

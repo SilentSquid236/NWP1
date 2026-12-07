@@ -5761,6 +5761,112 @@ Plan: 1 and 2 first (map set), 3 after P-81 settles.
 
 ---
 
+## 2026-12-06 — P90: the production core's θ diffusion over terrain, measured and replaced
+
+**Context.** V4a (2026-12-05; the Voronoi prototype's 3-D core, in the desktop working copy and not yet in the repository) found that diffusing θ minus its level mean along sigma surfaces makes wind from an atmosphere at rest over terrain, and that the production core does the same (P-90). The user: "lets measure and switch if its better".
+
+**Hypothesis.** `src/dynamics/p90_predictions.txt` (md5 b1f4e781), saved before any production code changed, with the adoption rule. Q1 the old form reproduces the 2026-09 rest-over-terrain drift; Q2 the new form ("tref", as in the Voronoi core) holds isothermal air at rest to < 1e-6 m/s on idealised and real 12 km terrain, i.e. the whole recorded drift was the diffusion; Q3 real terrain drifts 0.01–1 m/s in 12 h with the old form; Q4 in a standard atmosphere the new form is ≤ 0.5× the old and within 1.5× of no diffusion; Q5 flat ground unchanged; Q6 `test_primitive_sigma.py` still passes; Q7 cost within 10 %; Q8 (server) real-data skill unchanged within 1 %. Rule: adopt if the new form is ≥ 10× lower on real terrain, Q5 and Q6 hold, and the cost is within 15 %.
+
+**Method.** `src/dynamics/p90_rest_test.py`, production `PrimitiveSigma` unchanged except the new option. Three arms on the same state and step: OLD (level mean), NEW (θ − θ_ref(p); θ_ref from the level-mean temperature the PGF already uses, interpolated piecewise-linearly in ln p at the level-mean pressures, linear beyond the end levels), OFF (no hyperdiffusion). Cases: R1 the Gaussian mountains of `rest_terrain_test.py`; R2 the production 12 km grid with real terrain (3 km ETOPO area-averaged, then smoothed to the 0.0086 slope limit as `geo.limit_slope` does; 878 m); R3 R2 with a standard atmosphere; R4 R2 with the column physics on. 12 h each; dynamics only except R4. Cloud container, NumPy.
+
+**Result.** `src/dynamics/p90_result.txt`, raw `p90_results.jsonl`. Max spurious |u| at 12 h (m/s):
+
+| case | OLD | NEW | OFF |
+|---|---|---|---|
+| R1 1200 / 2500 / 4000 m | 0.0030 / 0.0062 / 0.0097 | ≤ 8.2e-11 | ≤ 9.0e-11 |
+| R2 real terrain, isothermal | 0.0125 | 5.4e-11 | 8.3e-11 |
+| R3 real terrain, standard atmosphere | 0.0067 | 0.0048 | 0.0047 |
+| R4 = R2 with column physics | 0.0125 | 5.4e-11 | 8.3e-11 |
+
+Q1, Q2, Q3 held. Q4 half failed: NEW within 1.03× of OFF, but 0.72× OLD, because with a lapse rate the PGF's own error (OFF) is most of the residual; NEW removes 94 % of what the diffusion added. Q5 held (trivially: the fields differ by a constant per level). Q6 held, 8/8, every line identical except rest over a mountain, 0.002 → 0.000 m/s. Q7: tendency +4.1 % (15 × 5 calls); a noisier 10-step timing gave +10.7 %. The first coding (19 `where` passes) was replaced before Q7 by a sorted lookup, equal to it to 0.0 K; the torch path agrees with NumPy to 6e-13 K after 20 steps (torch installed in the container for the check). The rule is met: **adopted**, `theta_diffusion = "tref"` is the default; `forecast.py --theta-diffusion level_mean` gives the old form. The rest-over-terrain test in `test_primitive_sigma.py` is tightened from < 2 m/s to < 1e-6 m/s (old form 2.2e-3: fails; new 3.5e-11: passes).
+
+**Interpretation.** The 2026-09 entry "Ruling out the coordinate" measured the right size (millimetres per second) but named the wrong cause: with isothermal air the sigma pressure-gradient force balances to round-off in this core, and all of that drift was the θ diffusion. That entry had no diffusion-off arm; the OFF control here is what separates the two. The conclusion it drew ("the coordinate is not the problem" for the P-56 failures) is unaffected, since the drift was tiny either way. What this does *not* show: any forecast improvement. The effect is millimetres to a centimetre per second over 12 h, far below forecast error, and it touches only the dry hydrostatic run (the next cycle's first guess). Q8, the real-data check, is `tools/p90_job.sh` on the server; the prediction is no change beyond 1 %, and > 2 % worse on any variable reverts the default.
+
+**Q8, real data (2026-12-07).** `tools/p90_job.sh` on the server: dry 12 km 24 h forecasts from 8 archived cycles (2026-12-03 18Z to 2026-12-05 12Z), both forms from the same analyses, 230 884 ASOS pairs each. RMSE old → new: MSLP 807.117 → 807.116 Pa, 2 m T 4.321 → 4.321 K, 10 m u 3.207 → 3.207 m/s, v 3.024 → 3.024 m/s; every lead equal at the printed precision. The forecasts differ by at most 0.005 m/s rms in wind and 0.04 Pa in surface pressure. Held: as predicted, the change is invisible in skill.
+
+**Status.** P-90 FIXED; committed and running in production since 2026-12-06; Q8 held.
+
+---
+
+## 2026-12-05 — MFG: a moist first guess for the 12 km analysis; not adopted (the test period lacked the problem)
+
+**Context.** Prompts 275-276. Over 12-01 18Z to 12-03 06Z the 12 km analysis had a warm layer at 925-850 hPa (+1 to +3.5 K against the GFS f000 analysis) and T850 > T950 in 33-35 % of low-lying columns at 00/06/12Z, against GFS 6-14 % (none at 18Z; `inversion_check.txt`). Its first guess is the previous cycle's dry hydrostatic 12 km forecast at +6 h (fixed edges), which was up to +5.4 K warm at 900 hPa. The user asked to make the 12 km model moist; the product already is, so the test replaced the dry first-guess run.
+
+**Method.**
+- Arm M: the first-guess run is the moist non-hydrostatic 12 km model (production NH settings, --moist --ice, 40 levels), 6 h, fixed edges, written as forecast.npz. The first-guess humidity is unchanged (previous analysis RH). No GFS reaches the analysis.
+- Control C: the production dry run.
+- Both arms re-cycled the analysis from the archived raw observations with the production upper-air options. Seeded from production at 11-26 06Z; chain 11-26 12Z to 12-01 18Z (22 cycles); 6 spin-up cycles; 16 scored cycles (11-28 00Z to 12-01 18Z).
+- C reproduced production's first analysis exactly (max difference 0.0).
+- From each scored analysis both arms ran the production product (GFS edges), verified against ASOS: 719,876 common matches.
+- Predictions `mfg_predictions.txt` (md5 03bf0141), written before any run. The erratum `mfg_predictions_erratum.txt` records that the chain is 22 cycles, not 23. The job loop ran one cycle past it (12-02 00Z, no raw observations), and that cycle was left out of the failure count before any result.
+
+**Result.** Analysis minus GFS (K), 16 cycles:
+
+| | 975 | 950 | 925 | 900 | 850 | 800 | 750 | 700 hPa |
+|---|---|---|---|---|---|---|---|---|
+| C | -0.69 | -0.40 | -0.02 | +0.23 | +0.37 | +0.32 | +0.09 | -0.03 |
+| M | -0.59 | -0.44 | -0.10 | +0.11 | +0.32 | +0.43 | +0.35 | +0.27 |
+
+- T850 > T950: C 4.9 %, M 6.7 %, GFS 1.6 %.
+- Analysed max wind: C 74.5, M 77.4 m/s (M lower in 2/16 cycles).
+
+Product RMSE ratios M/C:
+
+| | T | dewpoint | wind | MSLP |
+|---|---|---|---|---|
+| all leads | 0.9938 | 0.9993 | 1.0025 | 1.0218 |
+| 1-6 h | 0.986 | 1.010 | 1.004 | 1.033 |
+
+No failed run. The first-guess run took 0.5 min (moist) against 2.5-2.8 min (dry).
+
+**Predictions.** M1 refuted (925-850 difference +0.19 -> +0.11 K, -43 %, from a small base). M2 refuted. M3 refuted for MSLP (T held at 0.994). M4 refuted. M5 held. Rule: not adopted (M1 and MSLP).
+
+**Interpretation.** In this period the control analysis had almost none of the warm layer: +0.19 K at 925-850 and 4.9 % inversions, against the 12-01 to 12-03 check. The test therefore says little about the case that motivated it. The warm layer is episodic, and these 16 cycles do not contain an episode. What it does show is that the moist first guess costs about 2 % in MSLP (3 % in the first 6 h) and gains about 0.6 % in T. A fair test needs a period with the warm layer, for example the days after 12-01, once a contiguous run of raw observations is available (12-02 00Z is missing).
+
+**Status.** Not adopted; production unchanged.
+
+---
+
+## 2026-12-02 — ER: narrowing the 12 km moisture zone brings rain to the edges but costs temperature; not adopted
+
+**Context.** Prompt 273: the website still showed heavy edge precipitation. The P-89 humidity fix, pushed as cf8ec50, had not been pulled onto the server. That was the AI's miss; it was fast-forwarded on 12-01 at 18:36Z. First live cycle 12-01 18Z: edge echo >= 15 dBZ at +12 h went from 54 % (12Z) to 0.1 %. Against gauges over the RHI cycles (outer 10 cells), the fix takes 24 h rain from 3,196 mm (observed 121) to 1.3 mm, so the 15-cell relaxation zone, which holds theta and qv to cloud-free GFS, cannot rain. The user chose to test a narrower moisture zone.
+
+**Method.**
+- 16 cycles with observed rain (11-22 06/12/18, 11-25 12/18, 11-26 00-18, 11-27 00, 11-29 06/12/18, 11-30 00/06/12), 12 km moist product, code cf8ec50, production command and budget.
+- Arms:
+  - C: production;
+  - N: `--relax-thermo-width-km 60` (theta and q over 5 cells; u, v, pi over 15);
+  - S: the same, with `--relax-thermo-sigma 0.80,0.90` (the 3 km arrangement).
+- US ASOS hourly precipitation, stations binned by cells from the edge. 719,174 common matches; 102,027 precipitation station-hours.
+- Predictions `er_predictions.txt` (md5 40e98862), written before any run.
+- The last 8 forecasts were run by hand with the same commands, while the production verify step redrew maps, so the job would not wait until 04:30Z; nothing else changed.
+
+**Result.** Ratios are arm RMSE divided by C.
+
+| arm | T | dewpoint | wind | MSLP | edge MSLP (0-14 cells) |
+|---|---|---|---|---|---|
+| N | 1.140 | 1.062 | 1.015 | 1.144 | 1.236 |
+| S | 1.120 | 1.040 | 1.004 | 1.022 | 1.060 |
+
+Precipitation, total / observed:
+
+| band | obs (mm) | C | N | S |
+|---|---|---|---|---|
+| edge 0-9 | 10,464 | 0.08 | 0.26 | 0.09 |
+| 10-24 | 30,309 | 0.23 | 0.26 | 0.23 |
+| interior >= 25 | 22,468 | 0.60 | 0.39 | 0.58 |
+| all | 63,241 | 0.34 | 0.31 | 0.33 |
+
+**Predictions.** E1 held (C edge 0.08). E2 refuted for both (N 0.26, S 0.09). E3 refuted for N (interior 0.64 of C) and held for S (0.96). E4 held. E5 and E6 refuted for both. Rule: neither arm qualifies; nothing changes.
+
+**Interpretation.** Holding temperature to GFS over the full 180 km is worth 12-14 % of the temperature error, consistent with test GE. N moves rain toward the edge but takes it from the interior, so the total does not rise. On these storm cycles the whole model is short of rain: with the old code the domain total was 1.01 of the gauges only because of the P-89 excess (edge 2.50, interior 0.71). With the fix it is 0.34. Two findings point at the edge water supply rather than the zone width:
+- GFS RH is a water/ice blend between 0 and about -20 °C, not pure ice. The P-89 conversion is 2-4 RH points too dry in near-saturated air at those temperatures (table in `er_result.txt`).
+- The frames carry no cloud or precipitation water, so storms lose their hydrometeors at the edge and must spin up again inside the domain.
+
+**Status.** Not adopted. P-89 reopened for the mixed-phase convention. Next candidate test: edge humidity from GFS SPFH, which removes the convention question, plus GFS cloud and precipitation water in the frames.
+
+---
+
 ## 2026-11-24 — RHI: GFS humidity is over ice below 0 °C; converting it removes the edge echoes; adopted
 
 **Context.** Prompt 272: the website's simulated reflectivity showed bands of echo along the west and south-east edges of the 12 km product. At four valid times (11-24 00/06/12Z), 36-62 % of columns within 4 cells of the edge had >= 15 dBZ, against 0-4 % in MRMS. The condensate sat at 200-475 hPa (-23 to -59 °C) and was absent from the interior at +3 h.
