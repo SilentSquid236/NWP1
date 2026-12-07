@@ -77,6 +77,8 @@ Doswell, C. A., III, and E. N. Rasmussen, 1994: The effect of neglecting the vir
 
 Dowell, D. C., and Coauthors, 2022: The High-Resolution Rapid Refresh (HRRR): An hourly updating convection-allowing forecast model. Part I: Motivation and system description. *Wea. Forecasting*, **37**, 1371–1395, https://doi.org/10.1175/WAF-D-21-0151.1.
 
+Du, Q., V. Faber, and M. Gunzburger, 1999: Centroidal Voronoi tessellations: Applications and algorithms. *SIAM Rev.*, **41**, 637–676, https://doi.org/10.1137/S0036144599352836.
+
 Dudhia, J., 1989: Numerical study of convection observed during the Winter Monsoon Experiment using a mesoscale two-dimensional model. *J. Atmos. Sci.*, **46**, 3077–3107, https://doi.org/10.1175/1520-0469(1989)046<3077:NSOCOD>2.0.CO;2.
 
 ECMWF, 2026: cfgrib. GitHub repository, accessed 26 September 2026, https://github.com/ecmwf/cfgrib.
@@ -96,6 +98,8 @@ Hunter, J. D., 2007: Matplotlib: A 2D graphics environment. *Comput. Sci. Eng.*,
 Iowa Environmental Mesonet, 2026a: ASOS-AWOS-METAR data download service. Iowa State University, accessed 26 September 2026, https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py.
 
 Iowa Environmental Mesonet, 2026b: Upper-air sounding (RAOB) download service and RAOB station table. Iowa State University, accessed 26 September 2026, https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py.
+
+Jablonowski, C., and D. L. Williamson, 2006: A baroclinic instability test case for atmospheric model dynamical cores. *Quart. J. Roy. Meteor. Soc.*, **132**, 2943–2975, https://doi.org/10.1256/qj.06.12.
 
 Kessler, E., 1969: *On the Distribution and Continuity of Water Substance in Atmospheric Circulations*. Meteor. Monogr., No. 32, Amer. Meteor. Soc., 84 pp., https://doi.org/10.1007/978-1-935704-36-2_1.
 
@@ -145,6 +149,10 @@ Pillow Contributors, 2026: Pillow: The friendly PIL fork. Accessed 26 September 
 
 Pivotal Weather, 2026: Pivotal Weather forecast model maps. Accessed 26 September 2026, https://www.pivotalweather.com/.
 
+Ringler, T., L. Ju, and M. Gunzburger, 2008: A multiresolution method for climate system modeling: Application of spherical centroidal Voronoi tessellations. *Ocean Dyn.*, **58**, 475–498, https://doi.org/10.1007/s10236-008-0157-2.
+
+Ringler, T. D., J. Thuburn, J. B. Klemp, and W. C. Skamarock, 2010: A unified approach to energy conservation and potential vorticity dynamics for arbitrarily-structured C-grids. *J. Comput. Phys.*, **229**, 3065–3090, https://doi.org/10.1016/j.jcp.2009.12.007.
+
 Roberts, N. M., and H. W. Lean, 2008: Scale-selective verification of rainfall accumulations from high-resolution forecasts of convective events. *Mon. Wea. Rev.*, **136**, 78–97, https://doi.org/10.1175/2007MWR2123.1.
 
 Sadourny, R., 1975: The dynamics of finite-difference models of the shallow-water equations. *J. Atmos. Sci.*, **32**, 680–689, https://doi.org/10.1175/1520-0469(1975)032<0680:TDOFDM>2.0.CO;2.
@@ -155,6 +163,10 @@ Skamarock, W. C., and J. B. Klemp, 1992: The stability of time-split numerical m
 
 Skamarock, W. C., and J. B. Klemp, 2008: A time-split nonhydrostatic atmospheric model for weather research and forecasting applications. *J. Comput. Phys.*, **227**, 3465–3485, https://doi.org/10.1016/j.jcp.2007.01.037.
 
+Skamarock, W. C., J. B. Klemp, M. G. Duda, L. D. Fowler, S.-H. Park, and T. D. Ringler, 2012: A multiscale nonhydrostatic atmospheric model using centroidal Voronoi tesselations and C-grid staggering. *Mon. Wea. Rev.*, **140**, 3090–3105, https://doi.org/10.1175/MWR-D-11-00215.1.
+
+Skamarock, W. C., M. G. Duda, S. Ha, and S.-H. Park, 2018: Limited-area atmospheric modeling using an unstructured mesh. *Mon. Wea. Rev.*, **146**, 3445–3460, https://doi.org/10.1175/MWR-D-18-0155.1.
+
 Smagorinsky, J., 1963: General circulation experiments with the primitive equations. I. The basic experiment. *Mon. Wea. Rev.*, **91**, 99–164, https://doi.org/10.1175/1520-0493(1963)091<0099:GCEWTP>2.3.CO;2.
 
 Smith, R. B., 1979: The influence of mountains on the atmosphere. *Adv. Geophys.*, **21**, 87–230, https://doi.org/10.1016/S0065-2687(08)60262-9.
@@ -163,11 +175,17 @@ Snyder, J. P., 1987: *Map Projections—A Working Manual*. U.S. Geological Surve
 
 Straka, J. M., R. B. Wilhelmson, L. J. Wicker, J. R. Anderson, and K. K. Droegemeier, 1993: Numerical solutions of a non-linear density current: A benchmark solution and comparisons. *Int. J. Numer. Methods Fluids*, **17**, 1–22, https://doi.org/10.1002/fld.1650170103.
 
+Thuburn, J., T. D. Ringler, W. C. Skamarock, and J. B. Klemp, 2009: Numerical representation of geostrophic modes on arbitrarily structured C-grids. *J. Comput. Phys.*, **228**, 8321–8335, https://doi.org/10.1016/j.jcp.2009.08.006.
+
 Toth, Z., and E. Kalnay, 1993: Ensemble forecasting at NMC: The generation of perturbations. *Bull. Amer. Meteor. Soc.*, **74**, 2317–2330, https://doi.org/10.1175/1520-0477(1993)074<2317:EFANTG>2.0.CO;2.
+
+Van Oosterom, A., and J. Strackee, 1983: The solid angle of a plane triangle. *IEEE Trans. Biomed. Eng.*, **BME-30**, 125–126, https://doi.org/10.1109/TBME.1983.325207.
 
 Weisman, M. L., W. C. Skamarock, and J. B. Klemp, 1997: The resolution dependence of explicitly modeled convective systems. *Mon. Wea. Rev.*, **125**, 527–548, https://doi.org/10.1175/1520-0493(1997)125<0527:TRDOEM>2.0.CO;2.
 
 Wicker, L. J., and W. C. Skamarock, 2002: Time-splitting methods for elastic models using forward time schemes. *Mon. Wea. Rev.*, **130**, 2088–2097, https://doi.org/10.1175/1520-0493(2002)130<2088:TSMFEM>2.0.CO;2.
+
+Williamson, D. L., J. B. Drake, J. J. Hack, R. Jakob, and P. N. Swarztrauber, 1992: A standard test set for numerical approximations to the shallow water equations in spherical geometry. *J. Comput. Phys.*, **102**, 211–224, https://doi.org/10.1016/S0021-9991(05)80016-6.
 
 Zhang, J., and Coauthors, 2016: Multi-Radar Multi-Sensor (MRMS) quantitative precipitation estimation: Initial operating capabilities. *Bull. Amer. Meteor. Soc.*, **97**, 621–638, https://doi.org/10.1175/BAMS-D-14-00174.1.
 
@@ -196,12 +214,14 @@ Zhang, J., and Coauthors, 2016: Multi-Radar Multi-Sensor (MRMS) quantitative pre
 | Davies (1976) | lateral boundary relaxation zone | `src/dynamics/boundaries.py`, `src/forecast.py` |
 | Deardorff (1978) | force-restore ground temperature | `src/dynamics/land_surface.py` |
 | Dowell et al. (2022); NOAA (2026a) | HRRR, which may seed a forecast but never verify one | `src/ingest_hrrr.py` |
+| Du et al. (1999); Ringler et al. (2008) | centroidal Voronoi mesh by Lloyd iteration (Voronoi prototype V1) | `src/voronoi/mesh.py` |
 | Dudhia (1989) | simple ice: cloud water and rain read as ice and snow below 0 °C | `src/dynamics/moisture.py`, `src/forecast.py` |
 | ECMWF (2026); Hoyer and Hamman (2017) | reading HRRR GRIB2 | `src/ingest_hrrr.py` |
 | Emanuel (1994) | density potential temperature (sec. 4.3) | `src/dynamics/moisture.py`, `docs/EQUATIONS.md` |
 | Harris et al. (2020) | NumPy, the numerical base of the whole code | throughout |
 | Hunter (2007) | Matplotlib, all maps and figures | `src/maps/render.py`, `src/make_maps.py` |
 | Iowa Environmental Mesonet (2026a, b) | surface (ASOS) and upper-air (RAOB) observations | `src/analysis/sources.py`, `src/verification/fetchers.py` |
+| Jablonowski and Williamson (2006) | baroclinic-wave and steady-state tests of the Voronoi sigma core (V4a) | `src/voronoi/sigma_core.py`, `src/voronoi/run_v4a.py` |
 | Kessler (1969) | warm-rain microphysics, stage S4 | `docs/CAM_DESIGN.md` |
 | Klemp and Wilhelmson (1978) | time-split sound waves in a 3D cloud model | `docs/CAM_DESIGN.md`, `src/dynamics/nh2d.py` |
 | Klemp et al. (2007); Skamarock and Klemp (2008) | split-explicit non-hydrostatic core (WRF-ARW design), stage S1 | `docs/CAM_DESIGN.md` |
@@ -226,10 +246,14 @@ Zhang, J., and Coauthors, 2016: Multi-Radar Multi-Sensor (MRMS) quantitative pre
 | Sadourny (1975) | vector-invariant momentum form of the shallow-water test core | `src/dynamics/shallow_water.py` |
 | Simmons and Burridge (1981) | hydrostatically consistent vertical discretisation | `src/dynamics/sigma.py` |
 | Skamarock and Klemp (1992) | divergence damping (optional, `--div-damp`; P-60 test V) | `src/dynamics/subgrid.py`, `src/forecast.py` |
+| Skamarock et al. (2012, 2018) | MPAS design the Voronoi prototype follows; limited-area method planned for V3 | `docs/VORONOI_DESIGN.md` |
 | Smagorinsky (1963) | deformation-based 3D turbulence closure | `docs/CAM_DESIGN.md` |
 | Smith (1979) | analytic linear mountain wave (Witch of Agnesi), the S1b gate | `docs/CAM_DESIGN.md`, `docs/RESEARCH_LOG.md` |
 | Snyder (1987) | Lambert conformal conic formulas | `src/maps/geography.py` |
 | Straka et al. (1993) | density-current benchmark, the S1 gate | `docs/CAM_DESIGN.md` |
+| Thuburn et al. (2009); Ringler et al. (2010) | TRiSK operators and tangential-velocity weights on the Voronoi C-grid | `src/voronoi/operators.py` |
 | Toth and Kalnay (1993) | bred-vector idea behind the round-off difference mode | `tools/mode_structure.py`, `tools/mode_budget.py` |
+| Van Oosterom and Strackee (1983) | spherical triangle area (solid angle) | `src/voronoi/mesh.py` |
 | Weisman et al. (1997) | ~4 km as the coarsest convection-allowing spacing | `docs/CAM_DESIGN.md` |
 | Wicker and Skamarock (2002) | third-order Runge–Kutta time stepping | `src/dynamics/shallow_water.py`, `src/dynamics/primitive_sigma.py` |
+| Williamson et al. (1992) | shallow-water test cases planned for Voronoi stage V2 | `docs/VORONOI_DESIGN.md` |

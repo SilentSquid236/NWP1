@@ -1,0 +1,50 @@
+Test V4d -- result (2026-12-07). Predictions: v4d_predictions.txt (md5 56485615),
+written before any V4d code. Cloud container, 2 cores. Code: vk_sigma_tend in
+voronoi_kernels.c, csigma.py, VoronoiSigma.use_c() in sigma_core.py,
+test_v4d.py. Raw: v4d_results.jsonl. Mesh D regional cut: 64 668 cells,
+193 514 edges, 20 levels.
+
+Corrections made before the formal test (no result was used from them):
+  * the first coding hard-wired R = 287.04 and cp = 1004.64; the project's
+    constants.py has R = 287.058, cp = 1004.6. The kernel now takes R, P0
+    and kappa from constants.py (vk_sigma_constants).
+  * a probe on the V4b test mesh showed du differing by 1.4e-12 of its
+    maximum. Located: an edge 5.8 km long, difference 4e-14 m/s^2 = two
+    rounding steps of psi = phi + R T0 ln p (|psi| ~ 1e6, one ulp over
+    5.8 km ~ 2e-14 m/s^2), from summing the level-mean T in a different
+    order than NumPy's BLAS dot. Not changed.
+
+D1  HALF FAILED (round-off). Single tendency, mesh D, max |C - NumPy| / max |NumPy|:
+                                  du          dtheta     dpi
+    jw   tref       spacing    2.9e-14     1.5e-14    2.4e-16
+    jw   tref       stencil    1.3e-12     1.2e-14    2.4e-16
+    jw   level_mean spacing    2.7e-14     1.9e-14    2.3e-16
+    jw   level_mean stencil    1.2e-12     1.5e-14    2.4e-16
+    rest tref       spacing    3.9e-14     7.1e-15    1.7e-16
+    rest tref       stencil    2.3e-12     8.2e-15    3.2e-16
+    rest level_mean spacing    6.1e-14     8.1e-15    3.2e-16
+    rest level_mean stencil    2.1e-12     8.2e-15    2.8e-16
+    Predicted < 1e-12 everywhere; the four "stencil" du cases miss by up to
+    2.3x. The absolute differences are the same in all cases (the psi
+    rounding above); with "spacing" the stiff diffusion at mesh D's short
+    edges makes max |du| large, which shrinks the ratio. The 1e-12 bound
+    was set below the rounding floor of the pressure-gradient term.
+D2  HELD. Regional JW06, everything on, V4b test mesh, 200 steps, C (2 threads)
+    vs NumPy: max |du| 3.2e-12 m/s, |dtheta| 1.8e-12 K, |dpi| 2.5e-10 Pa
+    (predicted < 1e-9 m/s).
+D3  FAILED. Tendency on mesh D, one thread: NumPy 1.47 s, C 0.367 s: 4.0x
+    (predicted >= 6x).
+D4  HELD. Two threads 0.191 s: 1.92x one thread (predicted >= 1.6x).
+D5  FAILED. Whole step on mesh D (C tendency + NumPy physics, sponge,
+    damping, edge zones), one thread: 6.38 s -> 3.08 s, 2.07x (predicted
+    >= 2.5x).
+
+Projection (not a prediction). Per step at one thread, the three C
+tendency calls take 1.1 s and the rest of the step (NumPy physics, cell
+winds, edge zones, RK arithmetic) ~2.0 s. At dt 1.67 s a day on mesh D is
+~51,600 steps. Even with the C part free, the NumPy remainder alone is
+~28 h of wall time per simulated day on this CPU. So mesh D for a day
+needs (1) the physics and step arithmetic in C as well, and (2) a longer
+step: the explicit Lamb-wave limit at 1.5 km (1.7 s) is ~10x shorter than
+the production 3 km step; MPAS uses split-explicit acoustic substeps for
+this (Skamarock et al. 2012).

@@ -1,0 +1,29 @@
+Test V3e -- how much the regional edge reflects (step 1)
+Predictions written 2026-12-05, before any V3e code existed.
+
+Why: V3b's reflection test (B5) used a reference that reflected itself (the
+global mesh coarsens 300 km outside the domain). Here the reference has no
+coarsening near the domain.
+
+Setup, scaled so it is cheap and clean: a uniform icosahedral mesh (level 8,
+655 362 cells, ~30 km), no Lloyd. Two regional cuts of it: DOMAIN (the
+production box, 37-47.5 N, 85-66 W) and BIG (that box widened by ~1500 km on
+every side). Case 2 (alpha = pi/4) plus a Gaussian bump of 50 m, e-folding
+radius 300 km, at 41 N 72 W, for 4 h. Driving data on both cuts: the steady
+case-2 state (no pulse). Everything resolution-dependent is scaled by 2.5
+from the 12 km edge of the production mesh: the bump radius (150 -> 300 km)
+and the relaxation rate (1/(10 x 2.888 s) -> 1/(10 x 7.22 s)); dt = 9 s on
+both cuts. Waves leave the domain within ~2 h; anything the BIG cut's own
+edge reflects cannot be back inside the domain before ~4.9 h.
+Reflection R = rms over the domain's interior cells (inside the edge zones)
+of (DOMAIN - BIG) at 4 h, divided by the rms of the pulse signal
+(BIG - steady) over the same cells at 1 h.
+
+E1  The production edge (2 specified + 5 relaxed layers, weights 1.0-0.2):
+    R < 0.10. Can fail.
+E2  Specified layers only (no relaxation): R at least twice E1's.
+E3  10 relaxed layers (weights 1.0 down to 0.1): R at least 30 % below E1.
+E4  All runs stable; BIG minus steady at 4 h inside the domain is below
+    0.05 of its 1 h value (the waves really have left the domain in the
+    reference, so DOMAIN - BIG at 4 h is reflection, not leftover signal).
+    Can fail (a geostrophically adjusted remnant stays where the bump was).

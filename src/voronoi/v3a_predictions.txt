@@ -1,0 +1,32 @@
+Test V3a -- the variable-resolution mesh (Voronoi prototype, stage 3, part a)
+Predictions written 2026-12-05, before any V3 code existed.
+
+Target (user decisions, docs/VORONOI_DESIGN.md):
+  1.5 km in the box 42.829864-44.115425 N, 80.221209-75.493747 W;
+  spacing rises smoothly (half-cosine) to 12 km over 200 km outside the box;
+  12 km to the edge of the Voronoi domain 37-47.5 N, 85-66 W and for 300 km
+  beyond it; then growing at 0.15 km per km to at most 240 km elsewhere on
+  the globe (the regional cut is part b).
+Method: density rho = h^-4 (Ringler et al. 2008); initial points drawn per
+0.25-degree tile with the expected count; Lloyd iteration with the density,
+re-triangulating every 10 iterations (SciPy ConvexHull, which on the sphere
+is the Delaunay triangulation). Mesh generation only; the model never needs
+SciPy. A numerical estimate of the target gives 95 500 cells on the globe,
+65 200 inside the domain.
+
+M1  Cell counts within 10 % of the estimate: 86 000-105 000 globally,
+    58 700-71 700 inside the domain.
+M2  Achieved spacing (mean dcEdge round a cell) over target spacing has a
+    median between 0.9 and 1.1 in each of: the patch, the transition ring,
+    the 12 km part of the domain. Spacing near Oswego and Syracuse
+    1.35-1.65 km; at 40 N 72 W 10.8-13.2 km.
+M3  The V1 exact properties hold on this mesh to round-off: Euler
+    characteristic 2, areas to 1e-12, div(rot)=curl(grad)=0, TRiSK
+    geostrophic exactness < 1e-11, dc*dv*W antisymmetric.
+M4  Inside the 1.5 km patch every cell is a hexagon. Cells with 5 or 7
+    sides exist in the transition ring and outside the domain. Can fail:
+    a random start may leave 5-7 pairs in the patch that Lloyd does not
+    remove in the iterations allowed.
+M5  Every triangle is acute (all kites > 0) inside the domain. Can fail:
+    graded meshes often have obtuse triangles in the transition.
+M6  Generation takes under 30 minutes on one core of the cloud container.

@@ -1,0 +1,43 @@
+Test V4c -- predictions (written 2026-12-07, before any V4c code). Stage V4c
+of docs/VORONOI_DESIGN.md: the Voronoi core on real analyses, scored against
+the production 12 km on the same analyses.
+
+Design (fixed now):
+  * Same start. forecast.py gets an opt-in flag --dump-init PATH: it builds
+    the production dry 12 km state exactly as a forecast would (analysis ->
+    sigma, exact-free balance, slope-limited terrain, land/sea z0 map, land
+    surface), saves it with the boundary frames, and exits. Nothing changes
+    without the flag.
+  * Voronoi model: RegionalVoronoiSigma (V4b) with the C tendency (V4d), plus
+    the production force-restore land surface and Louis drag stability (as
+    production switches on with the land surface), z0 and land mask carried
+    from the 12 km maps. Mesh: the V4b test mesh (6 km in the Lake Ontario
+    box, 24 km elsewhere), cut to the analysis box 37-47.5 N, 82-66 W (the
+    12 km grid's extent; the mesh's own domain reaches 85 W, where there are
+    no analysis data). Edges frozen at the initial state, as the production
+    dry run's are.
+  * Grid -> mesh by bilinear interpolation in lat/lon (u at the 12 km u
+    faces, v at the v faces, combined into the edge-normal wind). Mesh ->
+    grid by barycentric interpolation in the cell triangles, weights made
+    once on the desktop (SciPy) and shipped. Output written in forecast.npz's
+    format on the 12 km grid, so verify.py scores it unchanged.
+  * Control: the production dry 12 km forecasts of the same 8 cycles
+    (2026-12-03 18Z to 2026-12-05 12Z) already made and verified by test
+    P90's job (scratch/p90/tref/), i.e. today's production configuration.
+  * Scoring: matched pairs only (same station, variable, valid time, lead,
+    cycle), RMSE of 2 m T, 10 m u and v, MSLP; over all stations and over
+    stations inside the 1.5 km box (42.83-44.12 N, 80.22-75.49 W).
+
+Predictions.
+  C1  Interpolation fidelity: grid -> mesh -> grid of the initial state,
+      rms over the interior grid of theta at the lowest level < 0.5 K and
+      of surface pressure < 100 Pa (the 24 km cells smooth the 12 km state).
+  C2  All 8 Voronoi 24 h forecasts finish with no NaN.
+  C3  No harm, all stations: Voronoi RMSE <= 1.10 x production for each of
+      2 m T, 10 m u, 10 m v, MSLP.
+  C4  Inside the 1.5 km box (6 km cells against 12 km): 10 m wind RMSE
+      (u and v pooled) <= production's. This is the resolution benefit the
+      mesh is for; it can fail.
+Gate (VORONOI_DESIGN.md): C2 and C3.
+
+Cost (reported, not predicted): wall time per forecast on the server.

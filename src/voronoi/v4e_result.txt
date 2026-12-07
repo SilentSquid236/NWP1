@@ -1,0 +1,39 @@
+Test V4e -- result (2026-12-07). Predictions: v4e_predictions.txt (md5 14a2a2b6),
+written before any V4e code. Cloud container, 2 cores; each run 1 thread, two
+runs at a time. Code: SplitRegionalVoronoiSigma (sigma_regional.py); the
+tendency split into PGF / MASS / SLOW parts in VoronoiSigma.tendencies(mode)
+and in vk_sigma_tend (voronoi_kernels.c); run_v4e.py. Raw: v4e_results.jsonl.
+V4b test mesh (6970 cells), regional, everything on, C tendency.
+
+Checks before the runs: NumPy parts add up to the full tendency exactly
+(max difference 3e-18); C equals NumPy in every mode and configuration at
+the V4d rounding level (PGF 1.3-2.7e-12 with "stencil", the psi rounding;
+everything else <= 3e-14).
+
+E1  HELD. Rest over the 1500 m mountain, ns = 6 (dt 51.4 s): max |u|
+    3.4e-11 m/s at 24 h, mass unchanged (predicted < 1e-6).
+E2  HELD. JW06, 24 h:
+      ns = 6  (dt 43.4 s): finite; max |u| 35.15 m/s; low-level rms
+                           divergence 2.0e-5 s^-1; mass -0.037 %
+      ns = 12 (dt 85.7 s): finite; max |u| 35.16 m/s; 2.0e-5 s^-1; -0.039 %
+    (predicted finite, < 38.5 m/s, < 5e-5 s^-1).
+E3  FAILED (wind), HELD (pressure). Against the unsplit V4b B6 run at 24 h,
+    interior cells, lowest level:
+      ns = 6:  rms wind-vector difference 0.73 m/s (per component ~0.51);
+               rms surface pressure difference 17.8 Pa
+      ns = 12: 0.90 m/s; 20.6 Pa
+    Predicted < 0.5 m/s in u and < 50 Pa. The prediction named u (one
+    component); the B6 run saved only cell vectors, so the vector was
+    measured; per component it is just over the bound. Part of the
+    difference is the divergence damping moving into the small step (a
+    different damping, as the design said); how much was not measured.
+E4  FAILED. Wall time per simulated hour: unsplit 124.2 s; ns = 6 48.7 s
+    (2.55x, predicted >= 3x); ns = 12 38.2 s (3.25x).
+
+Projection (not a prediction). Scaling the measured per-hour costs by
+cells (x9.3) and step (dt 1.67 s on mesh D vs 7.2 s here, x4.3): mesh D
+unsplit ~1.4 h of one thread per simulated hour; with ns = 12 ~0.43 h,
+~10 h per simulated day on one thread here. The C part spreads over
+threads; the NumPy physics (now once per large step) does not. A day on
+mesh D on the server's 26 threads is not measured; it needs the physics in
+C as well before a daily mesh-D run is realistic.

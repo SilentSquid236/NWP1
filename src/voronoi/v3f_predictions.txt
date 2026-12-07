@@ -1,0 +1,20 @@
+Test V3f -- one fused C kernel for the whole shallow-water tendency
+Predictions written 2026-12-05, before the kernel was written.
+
+Context: the user adopted mesh D (meshes/ontario_1p5_12km_v2_rows.npz) and
+the next step was C for the rest of the operators. After V3d, a step cost
+4.6x the C-grid shallow water per cell; the remaining time was the
+bincount-based operators and NumPy temporaries. Plan: one C function that
+computes dh/dt and du/dt in five OpenMP loops (edges, cells, vertices, edges,
+edges) with preallocated work arrays; RK3, edge zones and driving data stay
+in Python.
+
+F1  The fused tendency equals the NumPy tendency to < 1e-12 relative (max
+    |difference| / max |NumPy|) for dh and du, on the global mesh D and on
+    its regional cut, for a case-5 state with random noise.
+F2  A 6 h regional case-2 run on mesh D ends within 1e-10 relative of the
+    same run with NumPy operators.
+F3  One thread, a whole RK3 step costs at most 2x the C-grid
+    shallow_water.py per cell (desktop VM). Can fail.
+F4  Four threads make a whole step at least 2x faster than one thread.
+    Can fail (memory-bound; RK3 updates stay in NumPy).

@@ -5761,6 +5761,233 @@ Plan: 1 and 2 first (map set), 3 after P-81 settles.
 
 ---
 
+## 2026-12-05 — V1: a spherical Voronoi mesh and TRiSK operators (Voronoi prototype, stage 1)
+
+**Context.** The user asked whether Voronoi meshes could go into the model, then: "lets start building it as a separate prototype with the potential to put it in production". The plan and its gates are in `docs/VORONOI_DESIGN.md` (draft). This entry covers stage V1 only: the mesh and the horizontal operators, with no dynamics yet. Code in `src/voronoi/` (`mesh.py`, `operators.py`, `test_voronoi.py`); nothing in production imports it. Instrument note: this session ran in Claude (a cloud session linked to the desktop), not the Claude Science app, configured for `claude-opus-5-5`.
+
+**Hypothesis.** `src/voronoi/v1_predictions.txt`, written and saved to the desktop before any of the code had run (P1–P8). In short: exact topology and areas; the fixed-topology Lloyd iteration stays Delaunay; the mimetic identities and the TRiSK geostrophic property hold to round-off; grad converges at order 2, div and the Laplacian at 1.5 or better, curl at 1 or better.
+
+**Method.**
+- Mesh: icosahedron bisected to levels 3–6 (642 to 40,962 cells, about 960 to 120 km), then Lloyd iteration to a centroidal Voronoi tessellation (Du et al. 1999; Ringler et al. 2008) with the triangle topology held fixed. Pure NumPy, no SciPy, so it runs on the server as it is. Connectivity and metric terms use the MPAS names. Cell and triangle areas are sums of kites, so they partition the sphere by construction. Spherical triangle areas from Van Oosterom and Strackee (1983).
+- Operators: the TRiSK set (Thuburn et al. 2009; Ringler et al. 2010) as used in MPAS (Skamarock et al. 2012), including the tangential-velocity weights and the energy-conserving PV flux. The global sign of the weights is decided by a test that only one sign can pass, not chosen by hand.
+- Convergence: F = xy + z² + x²z restricted to the sphere, with exact surface gradient and Laplacian. L2 errors, area-weighted.
+- Run in the desktop's Linux VM (Python 3.10, NumPy 2.2; levels 3–5) and a cloud container (Python 3.13, NumPy 2.5; levels 3–6). Same results to the digits printed.
+
+**Result.**
+
+| | level 3 | 4 | 5 | 6 |
+|---|---|---|---|---|
+| cells | 642 | 2,562 | 10,242 | 40,962 |
+| dcEdge (km) | 849–1016 | 412–509 | 200–254 | 97–127 |
+| min dvEdge/dcEdge | 0.399 | 0.395 | 0.395 | 0.394 |
+| min kite / triangle | 0.310 | 0.309 | 0.309 | 0.309 |
+| max/min cell area, SCVT (raw icosahedron) | | 1.332 (1.348) | 1.414 (1.359) | 1.503 (1.361) |
+| TRiSK geostrophic residual, sign +1 / −1 | 7e-16 / 2.0 | 1e-15 / 2.0 | 1e-15 / 2.0 | 7e-16 / 2.0 |
+
+- Euler characteristic 2 and areas to 2e-16 at every level; div(rot ψ) and curl(grad h) below 2e-16; dc·dv·W antisymmetric to 1.3e-15.
+- Lloyd converged at level 4 (460 iterations) and 5 (1710); level 6 stopped at the 2000-iteration cap, still moving 6.7e-8 rad (0.4 m) per iteration.
+
+Convergence order, L2 (levels 3→4, 4→5, 5→6):
+
+| operator | orders |
+|---|---|
+| grad (normal derivative) | 2.00, 2.00, 2.00 |
+| div of the exact gradient field | 1.57, 1.30, 1.13 |
+| curl of k × grad F | 1.04, 1.01, 1.00 |
+| div(grad F), discrete Laplacian | 1.79, 1.53, 1.26 |
+| TRiSK tangential reconstruction | 1.96, 1.88, 1.69 |
+
+**Predictions.** P1, P2, P3, P5 held. P4 failed as written, and the cause was the test: it stated the identity with the interpolation the wrong way round (cells → vertices). The property TRiSK guarantees is perp(rot ψ) = grad(vertex_to_cell ψ) for ψ at vertices; a probe with no code changed gave 6.3e-16 for sign +1 and exactly 2.0 for sign −1 (`v1_predictions_erratum.txt`, written before the corrected test ran). The weights were right. P6 held for grad and curl and failed for div (1.13 at 5→6) and the Laplacian (1.26). P7 held (1.69). P8 failed: Lloyd made the cell areas less uniform (1.50 against 1.36 at level 6). It minimises the centroidal energy, not the area spread.
+
+**Probe of the P6 failure.** Divergence error located before anything was changed. The model's normal velocity lives at the midpoint of the cell-to-cell arc (as in MPAS; the C-grid needs it there). That point is not the midpoint of the Voronoi edge the flux crosses. Their offset averages 1.6, 0.8 and 0.4 % of the edge length at levels 3, 4 and 5, but its maximum stays at 8.7–8.8 % at every level. With the exact velocity evaluated at the Voronoi-edge midpoints instead, the same divergence operator converges at exactly 2.00 in both L2 and max norm. At the cell-to-cell midpoints the max-norm order is 0.34 and then 0.03: the worst-cell error does not shrink at all. So the loss is a property of the mesh at the places where the offset stays large (near the 12 pentagons and the icosahedron's seams), not a coding error. It is the price of the TRiSK placement.
+
+**Interpretation.**
+- The mesh and the operators do what the papers say. The two exact properties that make the scheme worth having (steady geostrophic modes and a Coriolis term that does no work) hold to round-off on all four meshes.
+- The divergence and Laplacian approach first order, with a max-norm error that does not converge. Whether that matters is a V2 question: the Williamson et al. (1992) shallow-water cases will show it as grid imprinting if it does. Known remedies are a mesh optimised to put the two midpoints together, or a different flux reconstruction. Neither is chosen yet.
+- The P4 episode is another defect that sat in a test, not the model ("Suspect the test before the model", CLAUDE.md). It was caught because the prediction required one sign to pass and the other to fail, so a wrong identity could not pass by accident.
+- Cost so far: building a level-6 mesh takes about 2 min (almost all Lloyd iterations) and its TRiSK weights 1.8 s, both once per mesh. The mesh is saved and reloaded bit for bit.
+
+**Status.** V1 kept as a prototype (stage V1 gate: exact properties pass; convergence measured and explained). Next: V2, shallow water on the sphere, with predictions written first.
+
+---
+
+## 2026-12-05 — V2: shallow water on the sphere on the Voronoi mesh (Voronoi prototype, stage 2)
+
+**Context.** The user's "lets do it" after V1. Stage V2 of `docs/VORONOI_DESIGN.md`: the energy-conserving TRiSK shallow-water equations (Ringler et al. 2010) on the V1 meshes, tested on cases 2, 5 and 6 of Williamson et al. (1992). Code: `src/voronoi/swe.py` (model and initial states), `run_v2.py` (runs), `bench_v2.py` (cost), `plot_v2.py`. Time stepping is the Wicker and Skamarock (2002) RK3 used everywhere else in NWP1; the time step is half the gravity-wave Courant limit on the shortest cell-to-cell distance. Nothing in production imports any of it.
+
+**Hypothesis.** `src/voronoi/v2_predictions.txt` (md5 bf14f44e), saved to the desktop before `swe.py` existed: Q0 exact semi-discrete energy and mass conservation; Q1 mass to round-off; Q2 case-2 l2 order >= 1.5 and l_inf order >= 0.8; Q3 orientation-independent to a factor 3; Q4 energy drift < 1e-5 and falling >= 4x when dt halves; Q5 enstrophy drift < 1e-2; Q6 a stable Rossby–Haurwitz wave moving east at 0.6–1.05 of the Haurwitz speed; Q7 cost <= 5x the C-grid `shallow_water.py`.
+
+**Result.** Full table in `src/voronoi/v2_result.txt`; raw numbers in `v2_results.jsonl`.
+
+| | | result |
+|---|---|---|
+| Q0 | energy tendency, h and u parts ±9.445e14 (model units); sum / part | 2.1e-15 — held |
+| Q1 | mass, every run | ≤ 2.2e-16 — held |
+| Q2 | case 2 (α = π/4, 5 days), l2 at levels 4/5/6 | 3.56e-4, 9.24e-5, 2.57e-5; order 1.95, 1.84 — held |
+| | l_inf | 9.63e-4, 4.87e-4, 4.37e-4; order 0.98, **0.16 — failed** |
+| Q3 | level 5 l2, α = 0 against π/4 | ratio 1.48 — held |
+| Q4 | case 5 energy drift, 15 days, level 5, dt and dt/2 | −8.1e-8, −1.35e-8 (factor 6.0) — held |
+| Q5 | case 5 potential enstrophy, level 5 | +5.3e-4 — held |
+| Q6 | case 6 phase speed / Haurwitz (12.2°/day), levels 4/5/6 | 0.918, 0.924, 0.926; energy drift ≤ 2.5e-7 — held |
+| Q7 | cost per cell per step against `shallow_water.py` | 0.606 against 0.080 µs, **7.6x — failed** |
+
+`docs/voronoi_v2_williamson.png`: case 5 at day 15 and case 6 at days 0 and 14 (level 6), and the case-5 energy drift.
+
+**A diagnostic error, found before the result was read.** The first case-6 run reported −11.27°/day, i.e. westward. The phase diagnostic had the sign wrong (it returned +angle/R for a crest at −angle/R; a synthetic crest at 0.3 rad came back as −0.299). Fixed and recorded in `v2_predictions_erratum.txt` before any case-6 run was repeated. The model's numbers did not change.
+
+**Probes of the two failures (no model code changed).**
+- *l_inf in case 2.* The largest error sits beside a pentagon: 1.8° away at level 5, 0.87° at level 6. Mean absolute error within 5° of the 12 pentagons falls 0.323 → 0.117 m; elsewhere 0.170 → 0.043 m (second order). The maximum barely moves (1.46 → 1.31 m). This is the V1 finding (the velocity point is up to 8.8 % of an edge off the Voronoi edge's midpoint, and that offset does not shrink) appearing in a forecast as grid imprinting at the pentagons.
+- *Cost.* One tendency call at level 5 takes 2.04 ms, of which `perp_flux` (ten gathered neighbours per edge) is 1.18 ms (58 %) and `cell_to_vertex` 0.30 ms. Everything else is 0.10 ms or less. The C-grid code does the same job with array shifts.
+
+**Not predicted.** The wavenumber-4 height amplitude in case 6 changes with time: its largest value is 1.10, 1.27 and 1.27 times the start at levels 4, 5 and 6. Levels 5 and 6 agree, so it looks like the flow's own evolution and not a scheme error, but there is no reference solution here to confirm it.
+
+**Interpretation.**
+- The scheme does what Ringler et al. (2010) say: energy is an exact invariant of the space discretisation (Q0) and the only loss is the time scheme's (Q4), mass is exact, and the global error converges at second order. Case 6 keeps its shape and speed for 14 days.
+- The weakness is local and known in kind: the pentagons. For a regional model this has a direct design consequence for V3: cut the regional mesh so that no pentagon lies inside it (a variable-resolution mesh can place them far from the Northeast). It is not a reason to stop.
+- Cost is the open risk for production. At 7.6x the C-grid per cell, the prototype would need the PV flux in C (as `nh3d_kernels.c` did for the NH core) before V4. A variable-resolution mesh needs fewer cells than a nest for the same fine-grid coverage, which pays some of it back; that has not been measured.
+- Not done: the design doc's gate asked for numbers compared with Ringler et al. (2010). Their tables were not available in this session, so the comparison is only against the predictions. It stays owed.
+
+**Status.** V2 passes its gate with two recorded failures (l_inf at the pentagons, cost), both located. Next: V3, a regional variable-resolution mesh over the Northeast, which needs a general spherical triangulation (SciPy or JIGSAW on the desktop) and the decision in `docs/VORONOI_DESIGN.md`.
+
+---
+
+## 2026-12-05 — V3a: the 1.5 km Lake Ontario mesh (Voronoi prototype, stage 3, part a)
+
+**Context.** User decisions the same evening (`docs/VORONOI_DESIGN.md`, "Target resolution"): finest spacing 1.5 km in the box 42.829864–44.115425 N, 80.221209–75.493747 W, graded to 12 km; the Voronoi domain's west edge moved to 85 W ("yes") so that the patch is not inside the edge relaxation zone. This part builds the mesh only. The regional cut, the boundary layers and the shallow-water test on the cut mesh are V3b.
+
+**Hypothesis.** `src/voronoi/v3a_predictions.txt` (md5 3b357aff), saved before any V3 code existed: M1 counts within 10 % of the estimate (95 500 global, 65 200 in the domain); M2 achieved spacing within 10 % of the target in each region; M3 the V1 exact properties hold; M4 every cell in the 1.5 km box a hexagon; M5 all domain triangles acute; M6 under 30 min.
+
+**Method.** `src/voronoi/mesh_vr.py`. Target spacing: 1.5 km in the box, a half-cosine ramp to 12 km over 200 km, 12 km to 300 km beyond the domain, then growing at 0.15 km per km to 240 km. Density ρ = h⁻⁴ (Ringler et al. 2008); density-weighted Lloyd iteration (Du et al. 1999); the triangulation is the convex hull of the points (SciPy, mesh generation only). 3000 iterations per run.
+
+**Result.** `src/voronoi/v3a_result.txt`; figure `docs/voronoi_v3a_mesh.png`.
+
+| | run 1 (random start) | run 2 (lattice seeds) |
+|---|---|---|
+| cells, global / domain | 95,468 / 64,631 | 95,631 / 64,683 |
+| median spacing / target: box, transition, 12 km | 1.019, 1.016, 0.993 | 1.015, 1.015, 0.993 |
+| Oswego, Syracuse, Tug Hill spacing (km) | 1.52, 1.55, 1.56 | 1.51, 1.53, 1.56 |
+| non-hexagons in the 1.5 km box | 3,290 of 27,101 (12 %) | 29 of 27,082 (0.1 %), all ≤ 5.4 km from the box edge |
+| non-hexagons in the 12 km part | 1,338 | 105 |
+| exact properties (worst) | 9.9e-16 | 9.9e-16 |
+| obtuse triangles in the domain | 0 | 0 |
+| time | 991 s | 965 s |
+
+**Predictions.** M1, M2, M3, M5, M6 held in both runs. M4 failed in both: badly in run 1, by 29 cells at the box edge in run 2.
+
+**Two problems found on the way, both probed before the code changed.**
+- *The generator.* Holding the triangulation fixed for 10 iterations from a random start made the largest move grow to 9 spacings within 20 iterations. Re-triangulating every iteration (probe, no code changed) converged: the largest move fell from 0.9 to 0.07 spacings in 12 iterations. The generator now re-triangulates every iteration while any point moves more than 0.02 of its spacing. Run 1 used this.
+- *Run 1's defects.* 95 % of its pentagons touch another non-hexagon: they are 5–7 pairs (dislocations) left by the random start, which Lloyd does not remove. V2 showed that error collects at 5-sided cells, so 3,290 of them over Lake Ontario would have meant grid imprinting across the area that matters most. Run 2 seeds hexagonal lattices where the target spacing is uniform, and random points only in the transition and beyond the domain. That removed 99 % of the box defects. The rest sit where the spacing starts to change, which a graded mesh cannot avoid.
+
+**Interpretation.** The mesh is what was asked for: 1.5 km across Lake Ontario from Hamilton to Tug Hill, 12 km over the rest of the Northeast, about 64,700 cells in the domain (today's 3 km grid has 170,771). The defects that remain are in the transition ring, outside the box. Not predicted: some Voronoi edges are very short (shortest 0.1 % of the cell distance), almost all at 5–7 pairs. That does not limit the time step, which depends on the cell distance, but it is worth checking in V3b's shallow-water run.
+
+**Status.** Kept: run 2 as `src/voronoi/meshes/ontario_1p5_12km_v1.npz` (3 MB; seed 20261205, regenerable). Next: V3b.
+
+---
+
+## 2026-12-05 — V3b: the regional cut and its edges (Voronoi prototype, stage 3, part b)
+
+**Context.** The user's "lets do it" after V3a. The Northeast domain (37–47.5 N, 85–66 W) is cut from the V3a global mesh and given lateral edge zones in the manner of limited-area MPAS (Skamarock et al. 2018): 2 specified cell layers, 5 relaxed (weights 1.0–0.2 times 1/(10 dt)). Code: `src/voronoi/regional.py`, `run_v3b.py`, `plot_v3b.py`; one change to `operators.py` (cells cut by the domain edge contribute no TRiSK weights; V1 tests rerun, unchanged).
+
+**Hypothesis.** `src/voronoi/v3b_predictions.txt` (md5 af02d4a5), saved before any V3b code existed. B1 the cut reproduces the global operators exactly; B2 stable; B3 case-2 error on the global V3a mesh < 2e-4 after 1 day, largest in the transition ring; B4 the regional case-2 run differs from the global run by < 10 % of the global run's error; B5 a gravity-wave pulse leaves through the regional edge with < 10 % reflected, measured against the global run; B6 regional cost within 20 % per cell.
+
+**Result.** `src/voronoi/v3b_result.txt`; figure `docs/voronoi_v3b_fields.png`.
+- B1 held exactly (difference 0.0 for every operator). B2 held (dt 2.888 s, 29,917 steps a day). B6 held (+0.7 % and +6 %).
+- B3 failed: l2 4.4e-4. The largest error is in the transition ring (8.6 m), but the rms error is the same in the box, the ring and the 12 km part (1.2–1.3 m).
+- B4 and B5 failed as worded: ratios 0.88 and 1.01.
+
+**Probe: the reference was the problem.** Measured against the exact case-2 solution, the regional run's interior error is half the global run's (rms 0.60 against 1.21 m at 24 h). The global run carries 1.1–1.5 m rms error everywhere, even more than 2000 km from the domain where its cells are 240 km. Its coarse far field feeds error into the domain, and the regional edges, driven by exact data, cut that off. For the pulse the same thing in another form: at 6 h the global run still holds wave trains in the domain's northeast (rms 0.243 m) that went out, met the coarsening mesh only 300 km beyond the domain edge, and came back. The regional run lets them go (rms 0.061 m). So B4 and B5 compared the regional run with a reference that is worse than it, and their ratios mean nothing about the edges. This is a test-design error, the same family as P4 in V1: the AI chose a reference without checking that it was clean.
+
+**What the probe did show.** The regional run's largest errors sit in the 1.5→12 km transition ring (the 20 largest, 5–9 m on a 3000 m layer, are mostly 40–100 km outside the box) and at the cells that are not hexagons (rms 1.53 m against 0.65 m at hexagons). That is the V1/V2 finding again, now at the defects the graded mesh cannot avoid.
+
+**Interpretation.**
+- The cut is right (B1) and the edges do not degrade a steady flow; they improve on the global variable mesh.
+- The edge's own reflection is not measured yet. It needs a reference whose far field does not coarsen near the domain: a mesh with 12 km cells far beyond it.
+- The transition ring is now the weak place. Options: a gentler ramp than 200 km, more Lloyd iterations there, or a mesh optimiser that targets the 5–7 pairs. Each is cheap to test against this one.
+- Cost: 1.4 µs per cell per step with two runs sharing the container's two cores; a day at 1.5 km took 45 min for the 64,683-cell regional mesh in numpy. The C kernel (V2 cost finding) is a precondition for any real-data run.
+
+**Status.** Cut kept. Edge reflection unmeasured (test to be redone with a clean reference). Transition-ring defects open. Next: decide between those two and the C kernel.
+
+---
+
+## 2026-12-05 — V3c, V3d, V3e: the transition ring, a C kernel, and the edge's reflection (Voronoi prototype)
+
+**Context.** After V3b the user chose all three next steps, in the order "2 to 3 to 1": the 1.5→12 km transition ring (V3c), a C kernel for the slowest operator (V3d), and a clean measurement of the regional edge's reflection (V3e). Each had its predictions saved to the desktop before its code first ran: `v3c_predictions.txt` (md5 6c4a82fc), `v3d_predictions.txt` (c6a2cb49, written after the kernel source but before it was compiled), `v3e_predictions.txt` (011dfc40). Results: `v3c_result.txt`, `v3d_result.txt`, `v3e_result.txt`.
+
+**V3c — the transition ring.** Four meshes, same box and domain: A (V3a), B (A + 3000 Lloyd iterations), C (ramp widened to 300 km), D (the ring seeded as rows that follow the box outline at the local spacing, staggered like a hexagonal lattice: new `mesh_vr.ring_rows`). Each scored by its 5- and 7-sided cells, the error of the discrete Laplacian of Gaussians placed round the ring, and a 6 h regional case-2 run against the exact solution.
+
+| | A | B | C | D |
+|---|---|---|---|---|
+| defects in box / ring | 29 / 2,630 | 12 / 2,284 | 30 / 4,679 | **0 / 1,500** |
+| ring error rms / max (m) | 1.07 / 5.80 | 0.98 / 5.78 | 1.10 / 7.36 | **0.83 / 4.86** |
+| box error rms / max (m) | 0.41 / 3.89 | 0.34 / 3.72 | 0.44 / 4.08 | 0.35 / **2.50** |
+| cells in domain | 64,683 | 63,944 | 78,652 | 64,668 |
+
+- C1 partly held (more Lloyd: −13 % defects, ring error within 10 %). C2 failed both ways: the wider ramp made 78 % *more* defects and a 27 % larger ring maximum. C3 failed as worded (D: −43 % defects, −16 % ring maximum, predicted −50 % and −25 %) but D is best on every measure. C4 failed (box rms changed by up to 17 %).
+- The pre-registered rule (adopt the best variant only if its ring maximum is at least 20 % below A) keeps A: D is 16 % below. Adopting D anyway is left to the user.
+- The error at a 5- or 7-sided cell is about the same in every variant (1.48–1.54 m rms). What the seeding changes is how many such cells there are.
+
+**V3d — C kernels.** `voronoi_kernels.c` (PV flux, tangential velocity, cell-to-vertex interpolation; OpenMP; built by `ckernels.py` with the machine's gcc on first use, as `cnh.py` does) and `test_ckernels.py`.
+- K1 held: C equals NumPy to 2e-16 (cell-to-vertex bit for bit). K2 held: a 6 h regional run ends within 1.3e-14 (h) and 8.5e-14 (u) of the NumPy run.
+- K3 held (desktop VM, one thread): the PV flux 9.7× faster, a whole tendency 2.8× faster.
+- K4 failed: a whole step costs 4.6× the C-grid shallow water per cell (predicted ≤ 3×; with NumPy operators 13.7× on this mesh). The remaining cost is the bincount-based operators and NumPy temporaries.
+- K5 failed: two threads only 1.37× faster than one on a ~1 ms loop.
+
+**V3e — edge reflection, measured cleanly.** The V3b reference reflected waves itself. Here: a uniform ~30 km icosahedral mesh, the production domain cut against a cut ~1500 km wider (whose own reflection cannot reach the domain before 4.9 h), a gravity-wave pulse for 4 h, everything resolution-dependent scaled by 2.5 from the production 12 km edge.
+- E1 held: the production edge (2 specified + 5 relaxed layers) reflects R = 0.027 of the pulse's 1 h signal. E2 held: specified layers alone, R = 1.03 (no wave leaves). E3 failed: 10 relaxed layers, R = 0.030, no better. E4 held: in the reference, 0.027 of the 1 h signal is still in the domain at 4 h.
+- The reflection (0.215 m rms) equals what the reference itself still holds (0.217 m: the adjusted remnant of the bump). R = 0.027 is an upper bound at the floor this test can resolve, which is why 10 layers could not beat 5. The edge is not where the error is.
+
+**Interpretation.** Of the three things checked, the edge is fine, the code is now fast enough to iterate with (a 6 h run at 1.5 km in under 6 min in the container), and the transition ring is where the remaining error lives. Row seeding (D) is the first change that cuts the ring's defects substantially without adding cells. The pre-registered threshold was set too high to adopt it; that threshold was the AI's, so the decision goes to the user.
+
+**Status.** C kernels kept (`ckernels.CTRiSK`, `CRegionalTRiSK`). Edge settings kept (2 + 5). Mesh: A stays the reference by the rule; D saved as `meshes/ontario_1p5_12km_v2_rows.npz` pending the user's decision.
+
+---
+
+## 2026-12-05 — Mesh D adopted; V3f: the whole shallow-water tendency in C (Voronoi prototype)
+
+**Context.** The user answered "yes" to adopting mesh D (row-seeded transition ring, `meshes/ontario_1p5_12km_v2_rows.npz`) despite its missing the AI's own 20 % threshold in V3c, and to moving the remaining operators to C. Mesh D is now the reference mesh for the prototype; mesh A stays in `meshes/` as the record.
+
+**Hypothesis.** `src/voronoi/v3f_predictions.txt` (md5 eb4f6615), saved before the kernel was written: F1 the fused tendency equals NumPy to < 1e-12; F2 a 6 h run within 1e-10; F3 a step at most 2× the C-grid shallow water per cell, one thread; F4 four threads at least 2× faster than one.
+
+**Method.** `vk_swe_tend` in `voronoi_kernels.c`: the whole of `ShallowWaterSphere.tendencies` (thickness flux, divergence, kinetic energy, Bernoulli function, vertex thickness, vorticity, potential vorticity, PV flux, Bernoulli gradient) in five OpenMP loops with preallocated work arrays; cut edges and vertices of a regional mesh (index −1) are skipped exactly as the NumPy bincounts skip them. `ckernels.CShallowWater` and `CRegionalShallowWater` replace only `tendencies`; RK3, edge zones and driving data stay in Python. Tests: `test_fused.py`.
+
+**Result.** `src/voronoi/v3f_result.txt`.
+- F1 held: dh 5.1e-16, du 6.3e-15 relative, global and regional, in the cloud and on the desktop VM.
+- F2 held: 1.1e-14 (h) and 7.8e-14 (u) after 7094 steps; 669 s with NumPy operators, 83 s fused.
+- F3 failed: 2.75× the C-grid per cell on one thread (after V3d 4.6×; NumPy 13.7×).
+- F4 held: 4 threads 2.2× faster than 1; at 4 threads the step costs 1.24× the single-threaded C-grid step per cell.
+
+**Interpretation.** The shallow-water prototype on the 1.5 km Lake Ontario mesh now runs a simulated day in about 140 s on the desktop's 4 threads. The remaining single-thread gap to the C-grid code (2.75×) is the price of indirect addressing plus the RK3 updates still in NumPy; it is no longer the obstacle it was. The next cost question belongs to V4: forty levels and the column physics.
+
+**Status.** Mesh D adopted. Fused kernel kept. Next: V4, the 3-D dry hydrostatic sigma core on the mesh.
+
+---
+
+## 2026-12-05 — V4a: the 3-D dry hydrostatic sigma core on the Voronoi mesh (adiabatic)
+
+**Context.** The user's "lets do it" for stage V4. Plan (`docs/VORONOI_DESIGN.md`, "V4 plan"): V4a the adiabatic core on global meshes; V4b the column physics, sponge and edge zones; V4c real-data runs against the production 12 km; V4d a fused C kernel. This entry is V4a.
+
+**Hypothesis.** `src/voronoi/v4a_predictions.txt` (md5 39e13c4b), saved before any V4 code existed: A1 an isothermal atmosphere at rest over a 2000 m mountain stays at rest (max |u| < 1e-6 m/s for 5 days); A2 mass to 1e-12; A3 the Jablonowski and Williamson (2006) steady state's initial tendency falls ≥ 3× from level 4 to 5; A4 that steady state's u changes by < 2 m/s rms by day 5; A5 the JW06 baroclinic wave reaches 940–990 hPa by day 9.
+
+**Method.** `src/voronoi/sigma_core.py`: the production core's equations (`primitive_sigma.py`) with TRiSK horizontal operators on all levels at once (`LayerOps`), and the production column pieces imported unchanged (`SigmaLevels`, `hydrostatic_geopotential`, `vertical_advection`). Prognostic u on edges, θ and π at cells; flux-form continuity with the production column integral; reference-profile pressure-gradient force; vector-invariant momentum with the energy-conserving PV flux; θ advected in flux form; ∇⁴ diffusion on u (vector Laplacian) and θ, damping the grid scale in 3 h at the local spacing; none on π. WS RK3, the production Lamb-wave time step. 20 levels, power 1.4, lid 200 hPa. No physics. Global SCVT meshes, levels 4 and 5.
+
+**Result.** `src/voronoi/v4a_result.txt`; figure `docs/voronoi_v4a_jw.png`.
+
+| | result |
+|---|---|
+| A1 rest over mountain, max \|u\| days 1–5 | **0.32 → 1.36 m/s (failed)**; after the change below 1.5e-11 → 1.9e-11 m/s |
+| A2 mass | ≤ 2.2e-16 |
+| A3 JW06 initial du/dt rms, L4 → L5 | 1.31e-5 → 3.89e-6 m/s² (3.37×) |
+| A4 steady state, rms change of u at day 5 / 9 | 0.028 / 0.34 m/s |
+| A5 wave, min surface pressure days 7, 8, 9 | 990.0, 978.8, 955.9 hPa |
+
+**A1: found, probed, fixed — and it applies to production.** The pressure-gradient force balanced the resting state to round-off (max |du/dt| 1.5e-15 m/s²). All of the drift came from the ∇⁴ diffusion of θ minus its level mean along sigma surfaces: over the mountain a sigma surface spans a range of pressure, θ varies with pressure, and the diffusion manufactures a horizontal θ gradient. With the diffusion off the state held to 6.4e-12 m/s. The written-down change (`v4a_predictions_erratum.txt`, before coding): diffuse θ − θ_ref(p) with θ_ref built from the level-mean temperature interpolated in ln p to each cell's pressure. It held: 1.9e-11 m/s after 5 days. On flat ground it changes nothing (JW06 initial tendency difference 0.0; wave minimum 955.7 against 955.9 hPa at day 9). The production core diffuses θ the old way: opened as **P-90**, not yet measured there.
+
+**Interpretation.** The core is right in the ways that can be checked exactly (balance to round-off, mass), balanced to truncation error in the standard steady state, and develops the standard baroclinic wave with a realistic deepening (990 → 956 hPa over days 7–9). The steady state keeps a wavenumber-5 imprint of about ±4 hPa by day 9: the icosahedral mesh's twelve pentagons, which the regional mesh does not have inside its domain. Cost in NumPy: ~200 s per simulated day at level 5 (10,242 cells × 20 levels), so V4d's C kernel is needed before 1.5 km in 3-D.
+
+**Status.** V4a gate passed (with A1 passing after a recorded change). Next: V4b, the column physics, sponge and edge zones.
+
+---
+
 ## 2026-12-06 — P90: the production core's θ diffusion over terrain, measured and replaced
 
 **Context.** V4a (2026-12-05; the Voronoi prototype's 3-D core, in the desktop working copy and not yet in the repository) found that diffusing θ minus its level mean along sigma surfaces makes wind from an atmosphere at rest over terrain, and that the production core does the same (P-90). The user: "lets measure and switch if its better".
@@ -5785,6 +6012,80 @@ Q1, Q2, Q3 held. Q4 half failed: NEW within 1.03× of OFF, but 0.72× OLD, becau
 **Q8, real data (2026-12-07).** `tools/p90_job.sh` on the server: dry 12 km 24 h forecasts from 8 archived cycles (2026-12-03 18Z to 2026-12-05 12Z), both forms from the same analyses, 230 884 ASOS pairs each. RMSE old → new: MSLP 807.117 → 807.116 Pa, 2 m T 4.321 → 4.321 K, 10 m u 3.207 → 3.207 m/s, v 3.024 → 3.024 m/s; every lead equal at the printed precision. The forecasts differ by at most 0.005 m/s rms in wind and 0.04 Pa in surface pressure. Held: as predicted, the change is invisible in skill.
 
 **Status.** P-90 FIXED; committed and running in production since 2026-12-06; Q8 held.
+
+---
+
+## 2026-12-07 — V4b: column physics, sponge, damping and edge zones on the Voronoi core; a short-edge instability found in V4a's diffusion
+
+**Context.** The user: "lets continue to the next stage" (V4b of `docs/VORONOI_DESIGN.md`).
+
+**Hypothesis.** `src/voronoi/v4b_predictions.txt` (md5 829ca50c), saved before any V4b code: B1 cell winds reconstructed from edge normal winds within 2 %; B2 the core's column tendencies equal the production functions on the same columns to 1e-12; B3 projection round trip within 2 %; B4 divergence damping leaves non-divergent flow alone (< 1e-10); B5 isothermal rest over a 1500 m mountain, everything on, 24 h, max |u| < 1e-6 m/s; B6 the JW06 steady state, everything on, 24 h: finite, max |u| < 1.1× initial, rms low-level divergence < 5e-5 s⁻¹, mass within 0.5 %; B7 physics adds ≤ 60 % to a step. Gate: B2, B5, B6.
+
+**Method.** `src/voronoi/sigma_regional.py`. Cell winds by a least-squares fit to each cell's edge normal winds in its tangent plane; the production `vertical_mixing`, `surface_drag` (z0 0.1 m) and PAV adjustment called unchanged on (nz, 1, nCells) columns; momentum tendencies back to edges as the mean of the two cells' vectors dotted with the edge normal (the MPAS coupling). Production sponge profile; divergence damping ν = C dc²/dt; 2 specified + 5 relaxed cell layers for u, θ, π. Land surface left for V4c. Test mesh `meshes/ontario_6_24km_v4b.npz`: mesh D's recipe at 6 km graded to 24 km (6970 regional cells), because a day on mesh D needs the C kernel (V4d).
+
+**Result.** `src/voronoi/v4b_result.txt`. B1 0.024 %, B2 exact (0.0), B3 0.023 %, B4 3.9e-14. Then the regional model went NaN by step 8 — with physics on and with all of it off. **Probe:** the first jump sat on the mesh's worst edge, 218 m long between cells 5.5–24 km apart (dv/dc 0.014; a regular hexagon has 0.58), in the transition ring; stable with the ∇⁴ diffusion off, stable at a quarter of the step. The vector Laplacian's rot(curl) divides by the edge length, and the coefficient was set from the cell spacing alone, so at a few short edges the explicit limit was broken ~10× (stability number 24.4). Mesh D has 37 such edges (worst dv/dc 0.0098). **Change** (written first, `v4b_predictions_erratum.txt` md5 b9de42fb): scale each edge's coefficient by its own stencil, ν_e × (D_reg/D_e)², so the grid-scale damping rate is 1/τ everywhere (`hyper_nu="stencil"`; V4a's default kept). E1 held (stable; deviation 0.96× the diffusion-off run), E2 held (24.4 → 0.0065), **E3 failed**: on the quasi-uniform level-5 mesh the factor runs 0.39–1.80, not 0.7–1.3 — even a good SCVT's edges vary from 0.42 to 0.73 of the spacing, so the change is not a no-op there.
+
+| | result | predicted |
+|---|---|---|
+| B5 rest over 1500 m, 24 h, max \|u\| | 3.8e-11 m/s | < 1e-6 |
+| B6 JW06 24 h, max \|u\| | 35.00 → 35.10 m/s | < 38.5 |
+| B6 rms divergence, lowest level | 2.2e-5 s⁻¹ | < 5e-5 |
+| B6 interior mass | −0.020 % | within 0.5 % |
+| B7 cost of physics + damping | +28 % | ≤ 60 % |
+
+**Interpretation.** The production column physics runs on the Voronoi mesh unchanged and couples to the edge winds without disturbing a resting atmosphere over terrain (to 4e-11 m/s in a day) or a balanced jet. The failure was not in V4b but in V4a's diffusion, which had only ever met quasi-uniform meshes; every variable mesh made by this method has short edges in its transition ring, so the fix is needed for mesh D too. What this does *not* show: anything about real weather (V4c), land-surface coupling, or mesh D itself at 1.5 km — the gate ran on a 6–24 km mesh. E3's failure means "stencil" changes the ∇⁴ strength by up to 2× edge by edge on any mesh; whether that matters for forecasts is untested.
+
+**Status.** V4b gate passed (with the recorded change). Next: V4c (real data) or V4d (the C kernel, needed before mesh D can run a day).
+
+---
+
+## 2026-12-07 — V4d: the 3-D tendency in C; mesh D still costs far too much per simulated day
+
+**Context.** The user: "lets continue". A probe first: mesh D's regional model with the V4b physics takes 8.2 s per step at dt 1.67 s in NumPy (~118 h per simulated day); 76 % of a step is the adiabatic tendency (PV flux 26 %), 19 % the production column physics.
+
+**Hypothesis.** `src/voronoi/v4d_predictions.txt` (md5 56485615), before any code: D1 a single C tendency equals NumPy to 1e-12 (relative) on mesh D for two states, both θ diffusions and both ∇⁴ coefficients; D2 a 200-step run with everything on agrees to 1e-9 m/s; D3 ≥ 6× faster than NumPy on one thread; D4 ≥ 1.6× from two threads; D5 a whole step ≥ 2.5× faster.
+
+**Method.** `vk_sigma_tend` in `src/voronoi/voronoi_kernels.c`: one OpenMP region transcribing `VoronoiSigma.tendencies` (continuity and σ̇, production hydrostatic geopotential, reference-profile PGF, PV flux, production vertical advection, θ flux, both ∇⁴ terms with np.interp semantics). `csigma.py` holds the tables; `VoronoiSigma.use_c(threads)` switches it on. Physics, edge zones and the step stay in NumPy. Before the formal test: hard-wired constants (R 287.04) replaced by the project's `constants.py` values passed in; a 1.4e-12 difference located as rounding of ψ = Φ + R T0 ln p (|ψ| ~ 1e6) and left alone.
+
+**Result.** `src/voronoi/v4d_result.txt`.
+
+| | result | predicted |
+|---|---|---|
+| D1 du, "spacing" / "stencil" | 3–6e-14 / 1.2–2.3e-12 | < 1e-12 (half failed: rounding) |
+| D1 dθ, dπ | ≤ 2e-14, ≤ 3e-16 | < 1e-12 |
+| D2 200 steps, max \|Δu\| | 3.2e-12 m/s | < 1e-9 |
+| D3 C vs NumPy, 1 thread | 4.0× | ≥ 6× (failed) |
+| D4 2 threads vs 1 | 1.92× | ≥ 1.6× |
+| D5 whole step | 2.07× | ≥ 2.5× (failed) |
+
+The kernel also builds and agrees on the desktop (4 threads, NumPy 2.2). The earlier shallow-water kernels still pass (K1, F1).
+
+**Interpretation.** The C tendency is correct; the D1 misses are the rounding floor of the pressure-gradient term, which the 1e-12 bound sat below. The speed predictions failed, and the projection matters more than the miss: after the kernel, the NumPy remainder of a step (physics, cell winds, edge zones, RK arithmetic) is ~2 s, so even a free tendency leaves ~28 h of wall time per simulated day on mesh D. Two things stand between mesh D and a daily forecast: the rest of the step in C, and a longer time step — the explicit Lamb-wave limit at 1.5 km is 1.7 s, about a tenth of the production 3 km step; MPAS gets past it with split-explicit acoustic substeps (Skamarock et al. 2012).
+
+**Status.** V4d kernel done and correct; its cost gate not met. Next decision for the user: split-explicit time stepping (and the rest of the step in C) before V4c, or V4c on the 6–24 km test mesh first.
+
+---
+
+## 2026-12-07 — V4e: split-explicit time stepping on the Voronoi core
+
+**Context.** The user: "lets do V4c then split explicit stepping". V4c is set up as a server job (pending; `src/voronoi/v4c_predictions.txt`, md5 67b9c9af); V4e was built while it waits. V4d had shown that mesh D at the explicit Lamb-wave step (1.67 s) needs ~28 h per simulated day.
+
+**Hypothesis.** `src/voronoi/v4e_predictions.txt` (md5 14a2a2b6), before any V4e code: E1 rest over the 1500 m mountain stays at rest (< 1e-6 m/s, 24 h, ns = 6); E2 the JW06 flow with everything on runs 24 h at ns = 6 and 12 within V4b's bounds; E3 at ns = 6 the lowest-level u within 0.5 m/s rms and surface pressure within 50 Pa of the unsplit run; E4 ns = 6 at least 3× cheaper per simulated hour.
+
+**Method.** Wicker and Skamarock (2002) time splitting in the RK3, as MPAS does (Skamarock et al. 2012). The tendency is split three ways — PGF, MASS (continuity and the θ flux), SLOW (PV flux, kinetic energy, vertical advection of u, ∇⁴) — in NumPy and in the C kernel (`mode` bits; the parts add up to the full tendency exactly). Each RK stage evaluates the slow tendency, the column physics, sponge and relaxation once, then runs ns/3, ns/2, ns forward-backward small steps of the fast terms; divergence damping moves into the small step; specified edges reset every small step. `SplitRegionalVoronoiSigma` in `sigma_regional.py`.
+
+**Result.** `src/voronoi/v4e_result.txt`.
+
+| | ns = 6 (dt 43 s) | ns = 12 (dt 86 s) | predicted |
+|---|---|---|---|
+| E1 rest, max \|u\| at 24 h | 3.4e-11 m/s | — | < 1e-6 |
+| E2 JW06 max \|u\| / low-level divergence | 35.15 m/s / 2.0e-5 s⁻¹ | 35.16 / 2.0e-5 | < 38.5 / < 5e-5 |
+| E3 vs unsplit: lowest-level wind / surface pressure (rms) | 0.73 m/s (vector; ~0.51 per component) / 17.8 Pa | 0.90 / 20.6 | < 0.5 (u) / < 50 Pa (wind failed) |
+| E4 cost per simulated hour vs unsplit (124 s) | 48.7 s, 2.55× | 38.2 s, 3.25× | ≥ 3× at ns = 6 (failed) |
+
+**Interpretation.** Split-explicit stepping works on this core: stable at 6× and 12× the explicit step, exact at rest, and close to the unsplit solution in pressure. Two predictions failed. The wind difference is just over the bound — partly a different divergence damping by design, unmeasured how much — and the measurement was of the vector where the prediction named one component. The speed-up is real but smaller than hoped (2.6–3.3×), because the NumPy physics and wind reconstruction, now once per large step, plus two fast evaluations per small step, remain. Projected from these numbers, mesh D at ns = 12 needs ~10 h per simulated day on one thread; the physics in C is the next cost to remove before a daily run on mesh D is realistic.
+
+**Status.** V4e works; cost and one accuracy prediction missed. V4c results pending from the server.
 
 ---
 

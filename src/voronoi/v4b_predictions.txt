@@ -1,0 +1,56 @@
+Test V4b -- predictions (written 2026-12-07, before any V4b code). Stage V4b
+of docs/VORONOI_DESIGN.md: column physics, sponge, divergence damping and the
+2 + 5 lateral edge zones on the Voronoi sigma core (sigma_core.py, V4a).
+
+Design (fixed now, before coding):
+  * Winds at cells. The core carries only the normal wind u on edges. Cell
+    winds (east, north) are a least-squares fit to the normal winds of the
+    cell's own edges, in the cell's tangent plane (2 x 2 normal equations
+    per cell, precomputed).
+  * Column physics = the production functions, called unchanged on the cell
+    columns as (nz, 1, nCells) arrays: turbulence.vertical_mixing (Richardson
+    K, production defaults), surface.surface_drag (z0 0.1 m, "cutoff"),
+    convection.dry_convective_adjustment_pav (post-step, momentum mixed).
+    Momentum tendencies (and convective increments) go back to the edges as
+    the mean of the two cells' vectors dotted with the edge normal (the MPAS
+    coupling). theta tendencies stay at cells.
+  * Sponge: production profile (5 levels, 1/900 s, cosine), u relaxed to the
+    state at the first step, frozen.
+  * Divergence damping: du = nu grad(div u), nu = C dcEdge^2 / dt, C = 0.0064
+    (production's C, with the local spacing in place of dx dy).
+  * Edge zones: 2 specified + 5 relaxed cell layers (weights 1.0 .. 0.2 x
+    1/(10 dt)) for u, theta and pi, as V3 did for shallow water; specified
+    values set after every RK stage.
+  * Land surface (force-restore) and the land/sea z0 map are NOT in V4b; they
+    come with real data in V4c.
+
+Test mesh. The 24 h gate runs use a coarse mesh made exactly as mesh D
+(mesh_vr.py, row seeding) with spacing 6 km in the same Lake Ontario box,
+graded over 200 km to 24 km in the domain (37-47.5 N, 85-66 W). Reason: a
+day on mesh D itself (1.5 km, ~2 s step, ~65,000 cells x 20 levels) is days
+of NumPy; it waits for the C kernel (V4d).
+
+Predictions.
+  B1  Reconstruction. Normal winds sampled from U = 20 east - 10 north (m/s):
+      cell winds within 2 % of |U| at every complete cell.
+  B2  Wiring. On the same columns, the core's cell tendencies (mixing u, v,
+      theta; drag) and the convective adjustment equal the production
+      functions called directly: max difference < 1e-12 of the field's max.
+  B3  Projection. Project a cell vector field to edges and reconstruct it:
+      back within 2 % (the B1 error, no more).
+  B4  Divergence damping gives a non-divergent flow (u = rot psi) a
+      tendency < 1e-10 of the tendency it gives a divergent flow of the same
+      size.
+  B5  Regional rest: isothermal 260 K at rest over a 1500 m Gaussian (half
+      width 150 km, centred 44 N 75 W), everything on, edges from the initial
+      state, 24 h: max |u| < 1e-6 m/s.
+  B6  Regional flow: the Jablonowski-Williamson (2006) steady state, flat
+      ground, everything on, edges driven by the analytic steady state,
+      24 h: finishes with no NaN; max |u| at 24 h below 1.1 x its initial
+      value; rms divergence over interior cells at the lowest level
+      < 5e-5 s^-1 (no grid-scale noise); domain mass changes < 0.5 %.
+  B7  Cost: physics, sponge and damping together add <= 60 % to the cost of
+      a step of the adiabatic core.
+
+Gate (VORONOI_DESIGN.md): B2 and B5 and B6. If one fails the record says
+why before anything is changed.

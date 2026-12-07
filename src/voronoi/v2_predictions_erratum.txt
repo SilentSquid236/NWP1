@@ -1,0 +1,16 @@
+Test V2 -- erratum to v2_predictions.txt (written 2026-12-05 after the first
+case-6 run at level 5, before any case-6 run was repeated).
+
+The first case-6 run reported a phase speed of -11.27 deg/day (westward),
+-0.92 times the Haurwitz speed. The diagnostic, not the model, had the sign
+wrong: for h ~ cos(R(lon - lon0)) the projection on exp(-i R lon) has angle
+-R lon0, and swe.wave_phase returned +angle/R. A synthetic field with its
+crest at lon0 = 0.3 rad gave -0.299 rad. wave_phase now returns -angle/R.
+The model's crest moves east; the magnitude (0.92 of the Haurwitz speed) is
+unchanged by the fix.
+
+The same run gave a wavenumber-4 amplitude 1.23 times its start after 14
+days (band 30-70 N). Q6 made no prediction about the amplitude. It is
+measured from here on as a time series at levels 4, 5 and 6, to see whether
+the change converges with resolution (a property of the flow) or shrinks (an
+error of the scheme), before anything is concluded.

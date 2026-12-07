@@ -1,0 +1,37 @@
+Test V3a -- result (2026-12-05). Predictions: v3a_predictions.txt (md5 3b357aff).
+Two generator runs in the cloud container (Python 3.13, NumPy 2.5, SciPy 1.18),
+3000 Lloyd iterations each; checks by check_v3a.py.
+
+Run 1, random start (as predicted). Before it finished, a probe found the
+fixed-topology shortcut unstable from a random start (largest move grew to
+9 spacings in 20 iterations); mesh_vr.py now re-triangulates every iteration
+while any point moves more than 0.02 of its spacing. Run 1 used that fix.
+  M1 held: 95 468 cells, 64 631 in the domain.
+  M2 held: median achieved/target 1.019 (box), 1.016 (transition),
+     0.993 (12 km), 0.998 (outside); Oswego 1.52 km, Syracuse 1.55, 40N 72W 11.82.
+  M3 held: Euler 2, areas 2e-16, div(rot) 9e-20, curl(grad) 9e-19,
+     TRiSK exactness 7.3e-16, antisymmetry 9.9e-16.
+  M4 FAILED: in the 1.5 km box 1 646 pentagons and 1 644 heptagons among
+     27 101 cells (12 %). 95 % of pentagons touch another non-hexagon: they
+     are 5-7 pairs (dislocations) left by the random start, which Lloyd
+     does not remove in 3000 iterations.
+  M5 held: no non-positive kite among 129 230 domain triangles (min 0.207).
+  M6 held: 991 s.
+
+Run 2, hexagonal lattices seeded where the target spacing is uniform (the
+1.5 km box; the 12 km part of the domain), random tiles elsewhere.
+  M1 held: 95 631 cells, 64 683 in the domain.
+  M2 held: median 1.015 (box; 5-95 % 1.005-1.039), 1.015 (transition),
+     0.993 (12 km), 0.997 (outside). Oswego 1.51 km, Syracuse 1.53,
+     Montague (Tug Hill) 1.56, 40N 72W 11.84.
+  M3 held: as run 1 (TRiSK exactness 7.4e-16).
+  M4 FAILED as worded, by 29 cells: 16 pentagons and 13 heptagons in the
+     box (0.1 %, against 12 % in run 1), all within 5.4 km of the box edge,
+     where the transition begins. The box interior is all hexagons. Defects
+     elsewhere: transition 2 630 of 25 764 cells (unavoidable where the
+     spacing changes), 12 km part 105 of 11 837 (run 1: 1 338).
+  M5 held: no non-positive kite (min 0.213). Not predicted: a few Voronoi
+     edges are very short (min dvEdge/dcEdge 0.001), almost all at 5-7 pairs.
+  M6 held: 965 s.
+
+Kept: run 2, saved as meshes/ontario_1p5_12km_v1.npz (seed 20261205).

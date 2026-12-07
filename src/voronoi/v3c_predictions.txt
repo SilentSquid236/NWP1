@@ -1,0 +1,34 @@
+Test V3c -- the 1.5 -> 12 km transition ring (Voronoi prototype, stage 3, part c)
+Predictions written 2026-12-05, before any V3c code existed.
+
+Why: in V3b the largest case-2 errors sat 40-100 km outside the 1.5 km box,
+and the 5- and 7-sided cells carried 2.3x the hexagons' error.
+
+Variants (all from mesh_vr.py, same box, same domain, same seed):
+  A  the V3a mesh as it is (200 km half-cosine ramp, lattice seeds, 3000
+     Lloyd iterations);
+  B  A plus 3000 more Lloyd iterations;
+  C  ramp widened to 300 km, otherwise as A;
+  D  ramp 200 km, but the ring seeded as rows that follow the box outline
+     at the local spacing (offset curves; hexagonal stagger between rows),
+     instead of random points.
+Measures, by region (1.5 km box; ring = outside the box within the ramp;
+12 km part of the domain):
+  M  5- and 7-sided cells;
+  E  discrete Laplacian div(grad F) of a sum of 8 Gaussians (radius 150 km)
+     centred round the ring, against the exact surface Laplacian: max and
+     rms error over each region, relative to max |Laplacian|;
+  T  case 2 (alpha = pi/4) on the regional cut, exact driving data, 6 h:
+     rms and max height error against the exact solution in each region.
+
+C1  B: fewer than 10 % fewer ring defects than A, and ring T within 10 %
+    of A (Lloyd does not remove dislocations).
+C2  C: ring defect count within 20 % of A (the number is set by how many
+    rows the ring must lose, not by its width), but ring max T at least
+    25 % lower (defects further apart).
+C3  D: ring defects at least halved against A and ring max T at least
+    25 % lower. Can fail.
+C4  No variant changes the box's T (rms) by more than 10 %.
+C5  Rule, fixed now: adopt the variant with the lowest ring max T, if it is
+    at least 20 % below A and its domain has at most 15 % more cells than A;
+    otherwise keep A.

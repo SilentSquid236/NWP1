@@ -1,0 +1,36 @@
+Test V4e -- predictions (written 2026-12-07, before any V4e code). Split-
+explicit time stepping for the Voronoi sigma core (the user: "lets do V4c
+then split explicit stepping"; V4d found mesh D needs ~28 h per simulated
+day at the explicit Lamb-wave step, 1.67 s).
+
+Design (fixed now; Wicker and Skamarock 2002 time splitting in the RK3 of
+the core, as MPAS does, Skamarock et al. 2012):
+  * Fast terms: the pressure-gradient force on u; mass continuity (dpi and
+    sigma-dot); the horizontal theta flux and the vertical advection of
+    theta. Slow terms: everything else in the tendency (PV flux with
+    Coriolis, kinetic-energy gradient, vertical advection of u, del^4 on u
+    and theta) plus the column physics, sponge and lateral relaxation.
+  * Large step dt = ns x dt_small, dt_small = the explicit Lamb-wave step.
+    RK3 stage k (lengths dt/3, dt/2, dt): slow tendency R_s = R(psi*) -
+    F(psi*) at the stage state psi*, once; then from psi(t) n_k small steps
+    (ns/3, ns/2, ns; ns a multiple of 6) of forward-backward: u forward
+    with R_s + PGF(pi, theta); then pi and theta with R_s + fast terms
+    using the new u. Specified edge zones reset after every small step.
+  * Divergence damping moves into the small step (nu = C dc^2 / dt_small,
+    C = 0.0064, production's C), as MPAS damps divergence acoustically.
+  * The C kernel gets a fast-only mode (same code, slow parts skipped); the
+    full tendency stays as V4d's kernel. NumPy reference kept.
+
+Predictions (V4b test mesh, regional, everything on, 2 threads):
+  E1  Rest over the 1500 m mountain (V4b B5), ns = 6: max |u| < 1e-6 m/s
+      after 24 h.
+  E2  JW06 steady state (V4b B6), 24 h, ns = 6 and ns = 12: both finish
+      with no NaN; max |u| < 38.5 m/s; rms low-level divergence < 5e-5 s^-1.
+  E3  Accuracy against the unsplit run (V4b B6, same physics): at 24 h,
+      ns = 6: rms difference of lowest-level u < 0.5 m/s and of surface
+      pressure < 50 Pa.
+  E4  Cost per simulated hour: ns = 6 at least 3x faster than unsplit
+      (both with the C full tendency).
+  E5  Unchanged when ns = 1? Not predicted to be identical (the small-step
+      divergence damping replaces the large-step one); reported only.
+Projection to mesh D reported from the measured cost.

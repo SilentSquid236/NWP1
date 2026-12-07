@@ -791,6 +791,12 @@ def main():
                    help="Clear-sky transmission")
     p.add_argument("--sh-night", type=float, default=-30.0,
                    help="Steady ground cooling flux, W/m2 (negative)")
+    p.add_argument("--dump-init", default=None, metavar="PATH",
+                   help="Save the prepared initial state, boundary frames, terrain, "
+                        "z0 and land maps and the land-surface ground temperature to "
+                        "PATH (.npz) and exit without integrating. For the Voronoi "
+                        "prototype's test V4c, which starts from exactly this state; "
+                        "nothing changes without the flag")
     p.add_argument("--persistence", action="store_true",
                    help="Write the prepared initial state at every output "
                         "time instead of integrating: the do-nothing "
@@ -1254,6 +1260,31 @@ def main():
         print(f"  persistence    : initial state written at {len(snaps)} times, "
               f"no integration\n")
         return _write_forecast(args, run_dir, snaps, info, lev, terrain, meta0, source)
+
+    if args.dump_init:
+        # V4c (src/voronoi/v4c_predictions.txt): the state a forecast would
+        # start from, written once, so another model can start from it too.
+        land_d, _ = _land_mask(terrain)
+        ls = getattr(model, "land_surface", None)
+        np.savez_compressed(
+            args.dump_init,
+            u=to_numpy(model.u), v=to_numpy(model.v), theta=to_numpy(model.theta),
+            pi=to_numpy(model.pi), terrain=terrain, sigma=lev.sigma, p_top=lev.p_top,
+            lat=meta0.get("lat"), lon=meta0.get("lon"),
+            run_time=meta0.get("run_time", np.array("")),
+            z0=np.broadcast_to(np.asarray(args._z0_map, dtype=float), np.shape(terrain)).copy(),
+            land=np.asarray(land_d, bool),
+            Tg=(np.asarray(ls.Tg) if ls is not None else np.zeros(0)),
+            T2=(np.asarray(ls.T2) if ls is not None else np.zeros(0)),
+            frame_times=np.asarray(driver.times, float),
+            frame_u=np.stack([to_numpy(s_["u"]) for s_ in driver.states]),
+            frame_v=np.stack([to_numpy(s_["v"]) for s_ in driver.states]),
+            frame_theta=np.stack([to_numpy(s_["theta"]) for s_ in driver.states]),
+            frame_pi=np.stack([to_numpy(s_.get("pi", model.pi)) for s_ in driver.states]),
+            dx=grid.dx, dy=grid.dy, source=np.array(source))
+        print(f"  dump-init      : wrote {args.dump_init} ({len(driver.times)} frames); "
+              f"not integrating")
+        return 0
 
     if args.backend == "torch":
         n = model.to_backend("torch", threads=args.threads)

@@ -1,0 +1,35 @@
+Test V4a -- result (2026-12-05). Predictions: v4a_predictions.txt (md5 39e13c4b);
+addendum v4a_predictions_erratum.txt (md5 c0818ba6). Cloud container, NumPy.
+Meshes: V1 icosahedral SCVT, levels 4 (480 km) and 5 (240 km). 20 levels,
+power 1.4, lid 200 hPa. Raw: v4a_results.jsonl.
+
+A1  FAILED as first run, HELD after the change in the addendum.
+    Rest over a 2000 m Gaussian mountain (half-width 1000 km), level 5:
+      theta diffused minus its level mean (as production): max |u| 0.32,
+      0.62, 0.88, 1.12, 1.36 m/s at days 1-5.
+      theta diffused minus theta_ref(p) ("tref"): max |u| 1.5e-11, 1.7e-11,
+      1.8e-11, 1.9e-11, 1.9e-11 m/s at days 1-5 (predicted < 1e-6).
+    Probe before the change: initial max |du/dt| 1.5e-15 m/s^2, dpi/dt 0,
+    max |dtheta/dt| 5.6e-6 K/s, all from the theta diffusion; with the
+    diffusion off, max |u| 6.4e-12 m/s after 20 steps.
+A2  HELD. Mass conserved to <= 2.2e-16 relative in every run.
+A3  HELD. JW06 initial tendency, rms du/dt 1.31e-5 (level 4) and 3.89e-6
+    (level 5) m/s^2: ratio 3.37 (predicted >= 3). The initial state is
+    balanced to truncation error. (Identical with either theta diffusion,
+    checked: difference 0.0.)
+A4  HELD. JW06 steady state, level 5, rms change of u: 0.012 (day 1),
+    0.016 (day 3), 0.028 (day 5), 0.082 (day 7), 0.34 m/s (day 9). By day 9
+    a wavenumber-5 pattern of about +-4 hPa in surface pressure has grown in
+    the northern midlatitudes (figure, bottom), and the southern minimum is
+    996.5 hPa: the icosahedral mesh's own imprint.
+A5  HELD. JW06 baroclinic wave, level 5: minimum surface pressure 997.5
+    (day 5), 995.1 (day 6), 990.0 (day 7), 978.8 (day 8), 955.9 hPa (day 9),
+    the low at 59.6 N 152.8 W at day 9 (predicted 940-990 hPa). A wave train
+    round the northern midlatitudes (figure, top two panels).
+    A4 and A5 ran with the production-style theta diffusion (they were
+    started before A1 failed). A5 repeated with "tref": 997.5, 995.1, 990.0,
+    978.8, 955.7 hPa at days 5-9, the day-9 low in the same cell: on flat
+    ground the change makes no practical difference.
+
+Cost: about 200 s per simulated day at level 5 (10 242 cells x 20 levels,
+dt 317 s) in NumPy, two runs sharing the container's 2 cores.

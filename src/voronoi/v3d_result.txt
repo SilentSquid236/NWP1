@@ -1,0 +1,20 @@
+Test V3d -- result (2026-12-05). Predictions: v3d_predictions.txt (md5 c6a2cb49).
+K1 in the cloud container and on the desktop's Linux VM; K3-K5 timed on the
+desktop VM (4 cores, idle); K2 in the cloud container. Mesh: V3a.
+
+K1  HELD. Relative difference C vs NumPy, random inputs:
+      perp_flux 1.7e-16 (global), 1.5e-16 (regional);
+      perp 2.1e-16, 2.1e-16; cell_to_vertex 0 (bit for bit).
+K2  HELD. 6 h regional case 2 (7480 steps): final h differs by 1.3e-14,
+    u by 8.5e-14 (relative). Wall time 740 s NumPy, 353 s C (container,
+    shared with other jobs).
+K3  HELD. One thread, regional mesh: perp_flux 11.5 -> 1.18 ms (9.7x);
+    whole tendency 17.9 -> 6.4 ms (2.8x).
+K4  FAILED. One thread, whole RK3 step: 0.307 us per cell against the C-grid
+    shallow_water.py's 0.066: 4.6x (predicted <= 3). With NumPy operators the
+    same mesh is 13.7x (V2, on the smaller quasi-uniform mesh: 7.6x). What
+    is left is the bincount-based div, curl, kinetic energy and
+    vertex_to_cell, and NumPy temporaries.
+K5  FAILED. perp_flux, 2 threads 0.87 ms against 1 thread 1.18 ms: 1.37x
+    (predicted >= 1.5); 4 threads 0.64 ms. At ~1 ms per call the OpenMP
+    start-up is a large share; the loop is memory-bound.

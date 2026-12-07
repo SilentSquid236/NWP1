@@ -1,0 +1,33 @@
+Test V4a -- the 3-D dry hydrostatic sigma core on the Voronoi mesh (adiabatic)
+Predictions written 2026-12-05, before any V4 code existed.
+
+Model (src/voronoi/sigma_core.py, to be written): the production core's
+equations (src/dynamics/primitive_sigma.py) with the horizontal operators
+replaced by TRiSK: prognostic u (normal velocity on edges, per level), theta
+and pi = p_s - p_top (cells). Column pieces reused unchanged from
+src/dynamics (SigmaLevels, hydrostatic_geopotential, vertical_advection):
+20 levels, power 1.4, lid 200 hPa, as production. Continuity in flux form
+with the production column integral; reference-profile pressure-gradient
+force (area-weighted mean T on each sigma level); vector-invariant momentum
+with the energy-conserving TRiSK PV flux, potential vorticity
+(zeta + f) / pi; theta advected in flux form with the centred edge value;
+del^4 hyperdiffusion on u (vector Laplacian) and theta with the production
+damping time (3 h at the grid scale), scaled by the local spacing; none on
+pi. WS RK3. No physics, sponge, divergence damping or edges: global
+uniform icosahedral meshes (levels 4 and 5, ~480 and ~240 km).
+
+A1  Rest over terrain: isothermal 250 K atmosphere at rest, surface pressure
+    in hydrostatic balance with a 2000 m Gaussian mountain (half-width
+    1000 km), 5 days, level 5: max |u| stays below 1e-6 m/s (the reference
+    pressure-gradient form cancels exactly for this state).
+A2  Mass: sum of area x pi conserved to 1e-12 relative in every run.
+A3  Jablonowski and Williamson (2006) steady state, initial tendency: the rms
+    of du/dt falls by at least 3x from level 4 to level 5 (truncation error,
+    second order). Can fail: it also catches a wrong initial state.
+A4  Same steady state, 9 days, level 5: rms change of u below 2 m/s at day 5.
+    Can fail (grid imprinting can set off the baroclinic instability early).
+A5  Baroclinic wave (the steady state plus the 1 m/s perturbation at 20 E,
+    40 N), level 5, 9 days: a wave train develops in the northern
+    midlatitudes; minimum surface pressure at day 9 between 940 and 990 hPa.
+    The lid at 200 hPa (just above the jet core) makes a quantitative match
+    to published reference solutions impossible; this is a qualitative gate.

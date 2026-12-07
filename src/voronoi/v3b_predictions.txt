@@ -1,0 +1,35 @@
+Test V3b -- the regional cut and its edges (Voronoi prototype, stage 3, part b)
+Predictions written 2026-12-05, before any V3b code existed.
+
+Setup: the V3a mesh (meshes/ontario_1p5_12km_v1.npz). Regional mesh = the
+cells whose centres lie in 37-47.5 N, 85-66 W, edges between two kept cells,
+vertices whose three cells are kept. Edge zone as in limited-area MPAS
+(Skamarock et al. 2018): the 2 outermost cell layers are SPECIFIED (set from
+the driving data at every stage), the next 5 are RELAXED toward it with
+weights 1.0, 0.8, 0.6, 0.4, 0.2 times 1/(10 dt). Shallow water as in V2
+(energy-conserving TRiSK, WS RK3), dt = 0.5 min(dcEdge)/(sqrt(g max h) +
+max|u|), the same on both meshes. The reference for every regional run is the
+same case run on the whole global V3a mesh (no edges), compared on the
+regional cells.
+
+B1  The cut is exact: on cells and edges whose stencils lie wholly inside
+    the cut, the regional div, curl, grad, kinetic energy and TRiSK perp give
+    the global operators' values to < 1e-13 relative. Can fail (a mapping
+    error).
+B2  Both runs below are stable at that dt, despite the very short Voronoi
+    edges found in V3a (min dvEdge/dcEdge 0.001). Can fail.
+B3  Case 2 (steady flow, alpha = pi/4), 1 day, global V3a mesh: normalised
+    l2 height error over the domain cells below 2e-4, and the largest errors
+    in the 1.5 -> 12 km transition ring, not inside the 1.5 km box.
+B4  Same case on the regional mesh, driving data = the exact steady
+    solution: inside the zones (layer > 7) the rms difference from the
+    global run is below 10 % of the global run's own rms error; the largest
+    differences lie within 100 km of the edge.
+B5  Gravity-wave pulse: case 2 plus a Gaussian bump (50 m, e-folding radius
+    150 km) at 41.0 N, 72.0 W, 6 h. The driving data are the steady case-2
+    state (they do not contain the pulse, as real driving data would not
+    contain its waves). At 6 h, inside the zones, rms(regional - global) is
+    below 10 % of the rms of the pulse signal (global run minus steady state)
+    in the domain: the edge reflects less than a tenth. Can fail: 5 relaxed
+    layers is 60 km at 12 km spacing.
+B6  The regional run costs within 20 % of the global run per cell per step.
