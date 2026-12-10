@@ -1,0 +1,23 @@
+Test V3e -- result (2026-12-05). Predictions: v3e_predictions.txt (md5 011dfc40).
+Cloud container, C operators (V3d kernels; K1 had already passed). 386 s.
+
+Mesh: icosahedral level 8, 655 362 cells, dcEdge 27.6-32.9 km. Cuts: DOMAIN
+2 458 cells, BIG 24 089 cells. Scoring cells: inside 12 layers of the domain
+edge, the same for every variant. Pulse signal (BIG run minus its steady
+run) at 1 h: rms 8.06 m.
+
+E1  HELD. Production edge (2 specified + 5 relaxed): R = 0.027
+    (reflection rms 0.215 m against the 1 h signal 8.06 m).
+E2  HELD. Specified layers only: R = 1.03, 39x the production edge: without
+    relaxation the domain keeps as much wave as it started with.
+E3  FAILED. 10 relaxed layers: R = 0.030, 13 % higher than 5 layers, not
+    30 % lower.
+E4  HELD. In the reference the signal left inside the domain at 4 h is 0.027
+    of its 1 h value (rms 0.217 m).
+
+Reading: E1's reflection (0.215 m rms) is the same size as what the
+reference itself still holds in the domain at 4 h (0.217 m: the
+geostrophically adjusted remnant of the bump and the slow tail). R = 0.027
+is therefore an upper bound on the edge's reflection, at the floor this
+test can resolve, which is also why 10 layers could not show an improvement
+over 5. The production edge is not the place to look for error.

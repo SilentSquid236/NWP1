@@ -1,0 +1,42 @@
+Test V4d -- predictions (written 2026-12-07, before any V4d code). Stage V4d
+of docs/VORONOI_DESIGN.md: the adiabatic 3-D tendency of the Voronoi sigma
+core (sigma_core.VoronoiSigma.tendencies) as one fused C/OpenMP kernel.
+
+Why (probe, 2026-12-07, before this file): mesh D's regional model, with
+the V4b physics, takes 8.2 s per step in NumPy at dt 1.67 s (one thread,
+container). A day is ~51,600 steps, ~118 h. cProfile: the adiabatic
+tendency is 76 % of the step (PV flux 26 %, div 15 %, grad 8 %, curl,
+rot, cell_to_edge, kinetic energy), the production column physics 19 %.
+
+Design (fixed now):
+  * vk_sigma_tend in voronoi_kernels.c computes du, dtheta, dpi exactly as
+    VoronoiSigma.tendencies does: flux-form continuity and sigma-dot; the
+    production hydrostatic geopotential; reference-profile PGF with the
+    area-weighted level-mean T; vector-invariant momentum with the
+    energy-conserving PV flux; the production flux-form vertical advection;
+    theta in flux form; del^4 on u (vector Laplacian, per-edge nu) and on
+    theta (theta - theta_ref(p), np.interp semantics; or level mean).
+    One OpenMP parallel region, phases separated by barriers; fields
+    (nz, n) level-major as in NumPy; work arrays allocated in Python once.
+  * VoronoiSigma gets use_c(threads): tendencies() then calls the kernel.
+    The physics, sponge, damping and edge zones (sigma_regional.py) stay in
+    NumPy and are unchanged. NumPy stays the reference.
+
+Predictions.
+  D1  Equality, single tendency call on mesh D's regional cut, states
+      (a) JW06 plus noise, (b) rest over a 1500 m mountain plus noise; both
+      theta diffusions ("tref", "level_mean"), both hyper_nu ("spacing",
+      "stencil"): max |C - NumPy| < 1e-12 of max |NumPy| for du, dtheta and
+      dpi.
+  D2  Equality in a run: regional JW06 with everything on (V4b
+      RegionalVoronoiSigma), 200 steps on the V4b test mesh, C vs NumPy:
+      max |u_C - u_NumPy| < 1e-9 m/s.
+  D3  Speed, one thread, mesh D: the C tendency >= 6x faster than the NumPy
+      tendency (V3f got 8.1x for shallow water).
+  D4  Two threads (the container has 2 cores) >= 1.6x one thread.
+  D5  A whole step on mesh D (C tendency + NumPy physics and edge zones),
+      one thread: >= 2.5x faster than the all-NumPy step (Amdahl: the
+      NumPy physics, ~19 %, then dominates).
+
+Also reported, not predicted: the projected wall time of a 24 h run on
+mesh D at 26 threads on the server, from the measured scaling here.

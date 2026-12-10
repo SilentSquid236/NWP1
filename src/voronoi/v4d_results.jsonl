@@ -1,0 +1,12 @@
+{"test": "D1", "state": "jw", "theta_diffusion": "tref", "hyper_nu": "spacing", "du": 2.8678171374108315e-14, "dtheta": 1.4526339660370842e-14, "dpi": 2.362093274476334e-16}
+{"test": "D1", "state": "jw", "theta_diffusion": "tref", "hyper_nu": "stencil", "du": 1.3291450929960901e-12, "dtheta": 1.2181012825312494e-14, "dpi": 2.3504262086889236e-16}
+{"test": "D1", "state": "jw", "theta_diffusion": "level_mean", "hyper_nu": "spacing", "du": 2.7240857376154388e-14, "dtheta": 1.9057034859671007e-14, "dpi": 2.3431170324419707e-16}
+{"test": "D1", "state": "jw", "theta_diffusion": "level_mean", "hyper_nu": "stencil", "du": 1.2055737720202766e-12, "dtheta": 1.452064311335215e-14, "dpi": 2.3830867526629505e-16}
+{"test": "D1", "state": "rest", "theta_diffusion": "tref", "hyper_nu": "spacing", "du": 3.9238321630045886e-14, "dtheta": 7.12312991209272e-15, "dpi": 1.7380830616554452e-16}
+{"test": "D1", "state": "rest", "theta_diffusion": "tref", "hyper_nu": "stencil", "du": 2.275014556452586e-12, "dtheta": 8.212161583326904e-15, "dpi": 3.2461815030614043e-16}
+{"test": "D1", "state": "rest", "theta_diffusion": "level_mean", "hyper_nu": "spacing", "du": 6.062814831240036e-14, "dtheta": 8.10091043725178e-15, "dpi": 3.2125269071229693e-16}
+{"test": "D1", "state": "rest", "theta_diffusion": "level_mean", "hyper_nu": "stencil", "du": 2.1022354459692207e-12, "dtheta": 8.219688916075259e-15, "dpi": 2.7729937554376005e-16}
+{"test": "D3", "mesh": "D", "cells": 64668, "numpy_s": 1.4680202660001669, "c_1thread_s": 0.3666448349995335, "speedup": 4.003930032185057}
+{"test": "D4", "threads": 2, "c_nthreads_s": 0.19102403800025058, "scaling": 1.9193649073581647}
+{"test": "D5", "numpy_step_s": 6.376751097999659, "c_step_s": 3.08126127200012, "speedup": 2.069526254052568, "dt": 1.674938874105237}
+{"test": "D2", "steps": 200, "max_du": 3.183231456205249e-12, "max_dtheta": 1.7621459846850485e-12, "max_dpi": 2.473825588822365e-10, "finite": true}

@@ -1,0 +1,2 @@
+{"test": "k1", "global_perp_flux": 1.6882871504017248e-16, "global_perp": 2.1262795734617049e-16, "global_cell_to_vertex": 0.0, "regional_perp_flux": 1.5460666611859978e-16, "regional_perp": 2.0736403531132023e-16, "regional_cell_to_vertex": 0.0, "K1_pass": true}
+{"test": "k2", "wall_s_numpy": 739.6099150180817, "wall_s_c": 353.1080837249756, "K2_h_rel": 1.2594408536866504e-14, "K2_u_rel": 8.516675817626922e-14, "K2_err_vs_exact_numpy_rms_m": 0.7429900817468448, "K2_err_vs_exact_c_rms_m": 0.7429900817467984}

@@ -1,0 +1,42 @@
+Test V2 -- result (2026-12-05). Predictions: v2_predictions.txt (md5 bf14f44e),
+erratum v2_predictions_erratum.txt. Raw numbers: v2_results.jsonl (its first
+TC6 level-5 line, speed -11.27, predates the phase-sign fix; the later TC6
+lines are the corrected runs).
+Runs in a cloud container (Python 3.13, NumPy 2.5); Q7 on the desktop's Linux
+VM (Python 3.10, NumPy 2.2).
+
+Q0  HELD. Level 4, TC5 state + noise: energy tendency terms -9.445e14 and
+    +9.445e14, sum 2.1e-15 of either; mass tendency 6.2e-18 of its scale.
+Q1  HELD. |M/M0 - 1| <= 2.2e-16 in every run.
+Q2  PARTLY. TC2, alpha = pi/4, day 5 (orders from the mean dcEdge):
+            level 4      level 5      level 6      orders 4-5, 5-6
+      l1    2.885e-4     7.336e-5     1.870e-5     1.98, 1.97
+      l2    3.558e-4     9.241e-5     2.574e-5     1.95, 1.84   (>= 1.5 held)
+      linf  9.629e-4     4.872e-4     4.366e-4     0.98, 0.16   (>= 0.8 FAILED)
+    Level 5 l2 9.2e-5 is inside 1e-5 to 1e-3 (held).
+    Probe of the linf failure (no code changed): the largest error sits next
+    to a pentagon (1.8 deg away at level 5, 0.87 deg at level 6). Mean
+    absolute error within 5 deg of the 12 pentagons 0.323 -> 0.117 m, elsewhere
+    0.170 -> 0.043 m; the maximum 1.46 -> 1.31 m. Second order away from the
+    pentagons, not converging at them: the V1 divergence finding, now seen in
+    a forecast.
+Q3  HELD. Level 5 l2: alpha = 0 1.364e-4, alpha = pi/4 9.24e-5 (ratio 1.48).
+Q4  HELD. TC5, 15 days, level 5: energy drift -8.10e-8 (dt 382 s) and
+    -1.35e-8 (dt/2): factor 6.0. Level 4 -3.5e-7, level 6 -1.4e-8.
+Q5  HELD. TC5 potential enstrophy +5.3e-4 at level 5 (both dt), +1.7e-3 at
+    level 4, +1.5e-4 at level 6.
+Q6  HELD (after the diagnostic sign fix in the erratum). TC6, 14 days:
+            speed (deg/day)  / Haurwitz 12.20   energy drift
+      L4    11.20            0.918              -2.5e-7
+      L5    11.27            0.924              -3.8e-8
+      L6    11.30            0.926              -4.9e-9
+    Not predicted: the wavenumber-4 height amplitude (30-70 N) varies in time.
+    Ratio to its start, max / end: L4 1.10 / 0.85, L5 1.27 / 1.23,
+    L6 1.27 / 1.19. Levels 5 and 6 agree, so this looks like the flow's own
+    evolution, under-resolved at level 4. Not checked against a reference
+    solution.
+Q7  FAILED. Desktop VM, one process, ~10 000 cells: Voronoi 0.606 us per cell
+    per step, C-grid shallow_water.py 0.080: ratio 7.6 (predicted <= 5).
+    Probe of where the time goes (level 5, one tendency call 2.04 ms):
+    perp_flux 1.18 ms (58 %; 10 gathered neighbours per edge),
+    cell_to_vertex 0.30 ms, everything else <= 0.10 ms each.

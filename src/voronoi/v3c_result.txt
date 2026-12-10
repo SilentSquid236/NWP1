@@ -1,0 +1,36 @@
+Test V3c -- result (2026-12-05). Predictions: v3c_predictions.txt (md5 6c4a82fc).
+Meshes generated in the cloud container (3000 Lloyd iterations each, three
+at once on 2 cores: 2711-2799 s for B and D). T runs: 6 h regional case 2
+with the C operators (V3d: equal to NumPy to 1e-14). Raw: v3c_results.jsonl.
+
+                       A (V3a)   B (+3000 Lloyd)  C (300 km ramp)  D (row seeds)
+cells in domain         64 683      63 944          78 652           64 668
+non-hexagons: box           29          12              30                0
+              ring       2 630       2 284           4 679            1 500
+              12 km        105         164              74               81
+E max, ring (rel.)       0.061       0.051           0.051            0.036
+T rms, box (m)           0.411       0.342           0.445            0.352
+T max, box (m)           3.89        3.72            4.08             2.50
+T rms, ring (m)          1.074       0.983           1.104            0.832
+T max, ring (m)          5.80        5.78            7.36             4.86
+T max, 12 km (m)         6.35        5.58            4.53             4.43
+T rms at non-hexagons    1.54        1.52            1.48             1.50
+T rms at hexagons        0.70        0.64            0.81             0.56
+
+C1  PARTLY. B: ring defects -13 % (predicted under 10 %: failed narrowly);
+    ring T within 10 % of A (rms -8 %, max -0.3 %): held.
+C2  FAILED. C: ring defects +78 % (predicted within 20 %); ring max T +27 %
+    (predicted 25 % lower). A wider ramp spreads the same change over more
+    cells and makes more 5-7 pairs, not fewer.
+C3  FAILED as worded, but the best variant. D: ring defects -43 % (predicted
+    halved); ring max T -16 % (predicted 25 % lower). Also: no defect left in
+    the 1.5 km box, ring rms T -23 %, box max T -36 %, 12 km max T -30 %.
+C4  FAILED. Box rms T changed by -17 % (B) and -14 % (D), more than 10 %.
+C5  The rule, applied as written: lowest ring max T is D (4.86 m), 16 %
+    below A, short of the 20 % the rule requires. Rule outcome: keep A.
+    D is better than A on every measure in the table; adopting it anyway
+    is the user's call.
+
+The error at the 5- and 7-sided cells is about the same in every variant
+(1.48-1.54 m rms); what changes is how many there are. Fewer defects is the
+lever, not how they are smoothed.

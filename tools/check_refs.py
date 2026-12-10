@@ -37,8 +37,10 @@ def entries():
     out = {}
     for m in ENTRY.finditer(REFS.read_text(encoding="utf-8")):
         who = m.group("who")
-        person = re.match(r"([A-Z][A-Za-z'\-]+), [A-Z]\.", who)
-        key = person.group(1) if person else who.split()[-1]
+        # a surname may have several words ("Van Oosterom"); a citation's
+        # regex sees only its last word, so key on that
+        person = re.match(r"([A-Z][A-Za-z'\-]+(?: [A-Z][A-Za-z'\-]+)*), [A-Z]\.", who)
+        key = person.group(1).split()[-1] if person else who.split()[-1]
         out[(key, m.group("year") + (m.group("suf") or ""))] = who
     return out
 

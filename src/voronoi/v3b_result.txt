@@ -1,0 +1,41 @@
+Test V3b -- result (2026-12-05). Predictions: v3b_predictions.txt (md5 af02d4a5).
+Mesh: meshes/ontario_1p5_12km_v1.npz. Cloud container (Python 3.13, NumPy 2.5),
+two runs at a time on 2 cores. Raw numbers: v3b_results.jsonl. Figure:
+docs/voronoi_v3b_fields.png.
+
+Regional cut: 64 683 cells, 193 559 edges, 128 877 vertices; 486 incomplete
+cells, all in layer 1; specified zone 962 cells (2 layers), relaxed 2 247
+(5 layers), interior 61 474.
+
+B1  HELD, exactly: grad, div, curl, kinetic energy, both interpolations and
+    TRiSK perp equal the global operators bit for bit (difference 0.0) on
+    every cell/edge whose stencil is inside the cut.
+B2  HELD: all four runs stable at dt = 2.888 s (29 917 steps for 24 h).
+B3  FAILED: case 2, global V3a mesh, 24 h: l2 4.4e-4 over the domain
+    (predicted < 2e-4). Largest error in the transition ring (8.6 m), as
+    predicted, but the rms error is the same in the box (1.18 m), the ring
+    (1.32 m) and the 12 km part (1.19 m).
+B4  FAILED as worded (ratio 0.88, predicted < 0.10). The comparison was
+    the wrong one: see the probe below.
+B5  FAILED as worded (ratio 1.01, predicted < 0.10). Same reason.
+B6  HELD: 1.406 against 1.397 us per cell per step (case 2), 1.520 against
+    1.428 (pulse): +0.7 % and +6 %.
+
+Probe (no code changed) -- the global reference was not a clean reference:
+- Against the EXACT case-2 solution, inside the zones, the regional run's
+  error is half the global run's: rms 0.62 vs 1.34 m at 6 h, 0.60 vs 1.21 m
+  at 24 h. The global run carries ~1.1-1.5 m rms error everywhere, including
+  >2000 km from the domain where the mesh is 240 km: the coarse far field
+  feeds error into the domain. Driven by exact data, the regional edges cut
+  that off. B4's ratio compared the regional run with a worse run.
+- Pulse at 6 h, inside the zones: rms 0.061 m in the regional run against
+  0.243 m in the global run. The global run's 6-hour wave trains in the
+  northeast of the domain (figure) are waves that left the domain, reached
+  the far field (the 12 km buffer is only 300 km wide) and came back off the
+  coarsening mesh. The regional run does not have them. So B5 compared the
+  regional run with a reference that reflects; a clean measure of the edge's
+  own reflection needs a reference without far-field coarsening.
+- Where the regional run's error is largest: the transition ring (the 20
+  largest errors, 5.1-8.8 m, are 2-270 km outside the 1.5 km box, most
+  40-100 km), and at cells that are not hexagons: rms 1.53 m at the 5- and
+  7-sided cells against 0.65 m at hexagons.

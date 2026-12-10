@@ -1,0 +1,18 @@
+Test V3d -- C kernels for the Voronoi operators (step 3)
+Predictions written 2026-12-05, after voronoi_kernels.c and ckernels.py were
+written and before either was compiled or run.
+
+Kernels: perp_flux (TRiSK PV flux), perp, cell_to_vertex; OpenMP; built
+with -O3 -march=native -fopenmp -ffp-contract=off, as nh3d_kernels.c.
+Mesh: the V3a mesh (meshes/ontario_1p5_12km_v1.npz), global and regional cut.
+
+K1  Each kernel matches its NumPy version to < 1e-14 relative
+    (max |C - NumPy| / max |NumPy|) on random inputs, global and regional.
+    (Not bit for bit: NumPy may sum the 10 neighbours in another order.)
+K2  A 6 h regional case-2 run (exact driving data) with the C operators
+    ends within 1e-10 relative of the same run with NumPy operators.
+K3  One thread: perp_flux at least 5x faster than NumPy; a whole tendency
+    call at least 2x faster.
+K4  One thread, the whole RK3 step per cell costs at most 3x the C-grid
+    shallow_water.py (V2 measured 7.6x with NumPy operators). Can fail.
+K5  Two threads make perp_flux at least 1.5x faster than one.

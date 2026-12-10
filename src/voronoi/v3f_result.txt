@@ -1,0 +1,20 @@
+Test V3f -- result (2026-12-05). Predictions: v3f_predictions.txt (md5 eb4f6615).
+Mesh D (meshes/ontario_1p5_12km_v2_rows.npz), adopted by the user ("yes").
+F1 in the cloud container and on the desktop's Linux VM (both pass); F2 in
+the container; F3, F4 on the desktop VM (4 cores, idle).
+
+F1  HELD. Fused C tendency against NumPy, case-5 state with noise:
+    dh 5.1e-16, du 6.3e-15 relative, global mesh and regional cut alike.
+F2  HELD. 6 h regional case 2 (7094 steps): h differs by 1.1e-14, u by
+    7.8e-14 relative. Wall time 669 s NumPy operators, 83 s fused (8.1x).
+    Error against the exact solution inside the zones: rms 0.60 m, max 4.86 m.
+F3  FAILED. One thread: 0.164 us per cell per step against the C-grid
+    shallow_water.py's 0.060: 2.75x (predicted <= 2). It was 4.6x after V3d
+    and 13.7x with NumPy operators.
+F4  HELD. 2 threads 0.108, 4 threads 0.074 us per cell per step: 2.2x
+    faster with 4 threads than with 1. At 4 threads the Voronoi step costs
+    1.24x the single-threaded C-grid step per cell.
+
+What a day costs now (single-layer shallow water, mesh D's 64 668 regional
+cells, dt 3.0 s): about 29 000 steps x 64 668 cells x 0.074 us = ~140 s on
+the desktop VM's 4 threads.

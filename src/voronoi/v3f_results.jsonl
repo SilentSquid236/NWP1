@@ -1,0 +1,2 @@
+{"test": "f1", "global_dh": 5.100505917048912e-16, "global_du": 6.253786709977576e-15, "regional_dh": 5.100505917048912e-16, "regional_du": 6.253786709977576e-15, "F1_pass": true}
+{"test": "f2", "wall_s_numpy": 669.3530242443085, "wall_s_fused": 82.71615719795227, "steps": 7094, "F2_h_rel": 1.1350541727534843e-14, "F2_u_rel": 7.792590726553029e-14, "err_vs_exact_interior_rms_m": 0.5998563001070113, "err_vs_exact_interior_max_m": 4.859166680313592}

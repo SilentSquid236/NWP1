@@ -1,0 +1,29 @@
+Test V1 -- erratum to v1_predictions.txt (written 2026-12-05, after the first
+run, before the corrected test ran).
+
+P4 stated the wrong identity. It tested
+    perp(rot(cell_to_vertex h)) = grad h          (h at cells)
+which failed for both signs (relative residual 0.8 and 1.2 at levels 3-5).
+That is not the property TRiSK guarantees. What a steady geostrophic mode needs
+is that the perpendicular velocity of ANY discretely non-divergent flow
+u = rot(psi), psi at vertices, is a discrete gradient of some cell field. The
+TRiSK weights give it with the interpolation in the other direction:
+    perp(rot psi) = grad(vertex_to_cell psi)      (psi at vertices)
+A probe on level 4 (no code changed) gave a relative residual of 6.3e-16 for
+sign +1 and exactly 2.0 for sign -1, i.e. sign -1 returns minus the gradient.
+
+So the weights were right and the test was wrong: the fourth time in this
+project that a test setup, not the model, carried the defect (CLAUDE.md,
+"Suspect the test before the model"). The original P4 stays on record as a
+failed prediction; the corrected check replaces it in test_voronoi.py with the
+same pass rule (one sign < 1e-11, the other O(1)).
+
+Also found by the first run, not prediction errors:
+- save/load round trip compared floats bit for bit, but loading renormalised
+  the unit vectors: a 1-ulp change in a generator became 3.4e-14 relative in
+  dvEdge through the circumcentre. Fixed in the code (VoronoiMesh no longer
+  renormalises vectors that are already unit); the check stays bit for bit.
+- P8 failed on its merits: Lloyd converged (level 5: 1710 iterations,
+  max move < 1e-12 rad) and the SCVT's max/min cell area is 1.414 against
+  1.359 for the raw bisected icosahedron. Lloyd minimises the centroidal
+  energy, not the area spread. Left as a failed prediction.

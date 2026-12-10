@@ -1,0 +1,27 @@
+Test V4a -- addendum to v4a_predictions.txt (written 2026-12-05 after the
+first A1 run and a probe, before the change below was coded).
+
+A1 FAILED as run: max |u| over the rest-over-mountain test grew to 0.32 m/s
+after 1 day, 0.62 after 2, 0.88 after 3 (level 5).
+
+Probe (no code changed): the initial tendencies are max |du/dt| 1.5e-15
+m/s^2 and dpi/dt exactly 0, so the pressure-gradient force balances to
+round-off. But max |dtheta/dt| is 5.6e-6 K/s, all of it from the del^4
+diffusion of theta. With hyperdiffusion off the same state holds
+max |u| = 6.4e-12 m/s after 20 steps; with it on, 0.016 m/s.
+
+Mechanism: the diffusion acts on theta minus its level mean ALONG SIGMA
+SURFACES. Over the mountain a sigma surface spans a range of pressure, and
+theta varies with pressure even in an isothermal atmosphere at rest, so the
+diffusion mixes air of different theta across the slope and creates the
+very gradient the pressure-gradient force then answers. The production core
+(primitive_sigma.py) diffuses theta minus the level mean the same way; this
+is recorded as P-90 (suspected for production, measured only here).
+
+Change to be tested: diffuse theta - theta_ref(p), where theta_ref(p) =
+T_ref(p) (P0/p)^kappa and T_ref is the level-mean temperature interpolated
+linearly in ln p to each cell's own pressure. For an isothermal state
+T_ref is constant and the diffused field is exactly zero.
+Prediction: A1 rerun with this change, level 5, 5 days: max |u| < 1e-6 m/s.
+On flat ground at uniform surface pressure (the JW06 initial state) the new
+field equals the old one, so the A3 numbers cannot change.
