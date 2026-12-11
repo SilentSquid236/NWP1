@@ -172,7 +172,7 @@ there and the record says why.
 |---|---|---|
 | **V4a** | adiabatic 3-D core (`sigma_core.py`) on global meshes: TRiSK horizontally, production column code vertically | rest over terrain to round-off; mass exact; JW06 steady state and baroclinic wave (**done**, 2026-12-05) |
 | **V4b** | column physics reused from `src/dynamics` (Richardson mixing, drag, PAV convective adjustment; land surface and the land/sea z0 map moved to V4c), sponge, divergence damping, 2 + 5 edge zones for u, theta, pi | each scheme equal to the production function on the same columns; a regional run stays stable for 24 h (**done**, 2026-12-07, on a 6-24 km version of mesh D) |
-| **V4c** | real data: analysis and GFS edge frames interpolated to mesh D, output matched to stations for `verify.py` | forecast-only runs against the production 12 km on the same analyses; scored as the project scores everything |
+| **V4c** | real data: analysis and GFS edge frames interpolated to mesh D, output matched to stations for `verify.py` | forecast-only runs against the production 12 km on the same analyses; scored as the project scores everything (**done**, 2026-12-08, on the 6-24 km test mesh with frozen edges: gate passed, box prediction C4 failed) |
 | **V4d** | fused C kernel for the 3-D tendency | equal to NumPy to round-off; cost per cell-level per step (**kernel done**, 2026-12-07: correct, 4x one thread; cost gate not met) |
 
 V4a found that diffusing theta along sigma surfaces makes wind over terrain
@@ -211,7 +211,7 @@ measured there and switched to the same form on 2026-12-06 (test P90).
 
 ## V4c and V4e (2026-12-07)
 
-- **V4c (real data) is a server job**, pending: `src/voronoi/v4c_job.sh`
+- **V4c (real data) was a server job**, finished 2026-12-08 (results below): `src/voronoi/v4c_job.sh`
   starts the Voronoi core from the exact production starting state
   (`forecast.py --dump-init`), on the 6-24 km test mesh cut to the 12 km
   grid's box, with the production land surface and Louis drag, and scores
@@ -231,6 +231,25 @@ measured there and switched to the same form on 2026-12-06 (test P90).
   least ~2.4 h on any number of threads, because ~2 s of each large step
   (NumPy column physics, wind reconstruction, relaxation) does not use
   threads. That is the next cost to move to C.
+
+## After V4c (2026-12-10)
+
+- **Domain-wide, a tie.** Over all stations the Voronoi run equals the
+  production 12 km: RMSE ratios 0.977-1.008 for 2 m T, 10 m u and v and
+  MSLP, every 95 % cycle-bootstrap interval within 0.95-1.07. Gate (C2,
+  C3) passed, with 24 km cells outside the box.
+- **In the Lake Ontario box, worse (C4 failed).** 10 m wind 1.065
+  [1.031, 1.094], 2 m T 1.057 [1.033, 1.086]; Voronoi better in 0 of 8
+  cycles for wind. The box winds are faster (bias +1.27 -> +1.61 m/s) and
+  the air warmer (+0.70 -> +0.96 K) than production's. The wind penalty is
+  there from hour 1; the temperature penalty grows to 1.08 by hour 24.
+- **MSLP bias nearly doubles everywhere** (-110 -> -194 Pa) while its RMSE
+  ratio stays at 1.008: an offset, not weather.
+- **To probe before more speed work on mesh D:** the land/water mask, z0
+  and lake temperature on shoreline cells (carried from the 12 km maps);
+  the mesh -> 12 km grid output step before `verify.py`, which smooths the
+  6 km detail away; the surface-pressure offset.
+- Record: `docs/RESEARCH_LOG.md`, 2026-12-10.
 
 ## Open questions for the user
 

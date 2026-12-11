@@ -6085,7 +6085,7 @@ The kernel also builds and agrees on the desktop (4 threads, NumPy 2.2). The ear
 
 **Interpretation.** Split-explicit stepping works on this core: stable at 6× and 12× the explicit step, exact at rest, and close to the unsplit solution in pressure. Two predictions failed. The wind difference is just over the bound — partly a different divergence damping by design, unmeasured how much — and the measurement was of the vector where the prediction named one component. The speed-up is real but smaller than hoped (2.6–3.3×), because the NumPy physics and wind reconstruction, now once per large step, plus two fast evaluations per small step, remain. Projected from these numbers, mesh D at ns = 12 needs ~10 h per simulated day on one thread; the physics in C is the next cost to remove before a daily run on mesh D is realistic.
 
-**Status.** V4e works; cost and one accuracy prediction missed. V4c results pending from the server.
+**Status.** V4e works; cost and one accuracy prediction missed. V4c results pending from the server (recorded in the 2026-12-10 entry below).
 
 ---
 
@@ -6102,6 +6102,51 @@ The kernel also builds and agrees on the desktop (4 threads, NumPy 2.2). The ear
 **Interpretation.** The fused kernel is exact and nearly halves a large step. A day on mesh D now projects to ~6.3 h on one thread, ~4.4 h on two. About 2 s of each large step does not use threads — the NumPy physics, wind reconstruction, relaxation and bookkeeping — so even the server's many threads leave a floor of ~2.4 h per day. Now the physics really is the next cost.
 
 **Status.** V4f done. Next: the column physics and wind reconstruction in C. V4c pending on the server.
+
+---
+
+## 2026-12-10 — V4c: the Voronoi core on real data ties production over the domain and loses in the Lake Ontario box
+
+**Context.** The server job (`src/voronoi/v4c_job.sh`) ran 2026-12-07 17Z to 2026-12-08 11:27Z and was not written up until now. The user, asked what to do next: "lets do it" (the write-up first).
+
+**Hypothesis.** `src/voronoi/v4c_predictions.txt` (md5 67b9c9af), written 2026-12-07 before any V4c code: C1 grid → mesh → grid of the initial state within 0.5 K (lowest-level θ) and 100 Pa (surface pressure) rms; C2 all 8 Voronoi 24 h forecasts finish; C3 Voronoi RMSE ≤ 1.10 × production for 2 m T, 10 m u, 10 m v and MSLP over all stations; C4 inside the 1.5 km box (6 km cells on this mesh, against 12 km) the 10 m wind RMSE ≤ production's. Gate: C2 and C3.
+
+**Method.** As the predictions file sets out: the V4b regional core with the V4d C tendency, production land surface and Louis drag, on the 6–24 km test mesh (`meshes/ontario_6_24km_v4b.npz`, 6,405 cells) cut to the 12 km box, started from the exact production dry 12 km state (`forecast.py --dump-init`), edges frozen as production's dry run's are. Control: test P90's production dry arm on the same 8 cycles (2026-12-03 18Z to 2026-12-05 12Z, `scratch/p90/tref`). Matched pairs only. Scored first by `v4c_score.py` (`scratch/v4c/v4c_score.json`). For uncertainty, today: squared errors summed per cycle, lead and region on the server (`scratch/v4c/agg/agg.py` → `v4c_sums.csv`, md5 107256af; 3 h lead bands `v4c_sums_3h.csv`, md5 f94d0af2), then 10,000 bootstrap resamples of whole cycles (seed 20261210), computed in Claude Science on the homelab container. The pooled ratios reproduce `v4c_score.json` to four figures.
+
+**Result.**
+
+| | result | predicted |
+|---|---|---|
+| C1 θ lowest level / surface pressure, rms | 0.042–0.072 K / 28.1–29.4 Pa | < 0.5 K / < 100 Pa |
+| C2 forecasts completed | 8 / 8, no NaN | 8 / 8 |
+| C3 largest all-station ratio | 1.008 (MSLP) | ≤ 1.10 |
+| C4 box 10 m wind ratio | 1.065 [1.031, 1.094]; Voronoi better in 0 of 8 cycles | ≤ 1.00 (**failed**) |
+
+RMSE ratio Voronoi / production, 95 % cycle-bootstrap interval, cycles (of 8) where Voronoi was better:
+
+| | all stations | Lake Ontario box |
+|---|---|---|
+| 2 m T | 0.995 [0.977, 1.014], 5 | 1.057 [1.033, 1.086], 1 |
+| 10 m u | 0.998 [0.968, 1.019], 4 | 1.072 [1.013, 1.107], 2 |
+| 10 m v | 0.977 [0.962, 0.994], 5 | 1.052 [1.019, 1.085], 0 |
+| 10 m wind (u, v pooled) | 0.988 [0.968, 1.009], 4 | 1.065 [1.031, 1.094], 0 |
+| MSLP | 1.008 [0.952, 1.063], 3 | 0.994 [0.928, 1.075], 3 |
+
+n: all stations 64,306 T, 121,514 wind, 45,064 MSLP; box 4,373 T, 8,056 wind, 3,620 MSLP.
+
+Bias, production → Voronoi: box 10 m wind +1.27 → +1.61 m/s (u +1.66 → +2.09, v +0.89 → +1.13); box 2 m T +0.70 → +0.96 K; MSLP −110 → −194 Pa over all stations and −82 → −182 Pa in the box.
+
+By lead (3 h bands): the box wind ratio is 1.04 [1.01, 1.08] already at 1–3 h and 1.05–1.08 after; the box temperature ratio is 1.00 at 1–3 h and grows to 1.08 [1.04, 1.13] at 22–24 h. The all-station wind ratio falls from 1.01 at 1–3 h to 0.98 at 22–24 h.
+
+Cost: 3,073–4,059 s wall time per 24 h forecast on 6 threads, at dt 6.5–6.9 s (522–550 steps an hour).
+
+**Interpretation.** The gate passed. On real data, with production's physics and starting state, the Voronoi core matches the production 12 km over the whole domain, although outside the box its cells are 24 km, twice production's spacing. That is the main positive result of the prototype so far.
+
+C4 failed, and clearly: the 6 km cells in the box made the forecast worse there, not better, on every cycle for wind. The loss sits in the bias: winds too fast and air too warm, more so than production. The wind penalty is there from the first hours, so it is set up at or near the start, not grown by the dynamics. The temperature penalty grows with lead time.
+
+What this does *not* show is that resolution hurts. Untested candidates, in the order I would probe them: (a) the land/water mask and z0 are carried from the 12 km maps onto 6 km cells, so shoreline cells may take water roughness (0.0002 m) and lake temperatures they should not, which would make wind faster and air warmer near the lake; (b) the output goes mesh → 12 km grid by barycentric interpolation before `verify.py`, so the 6 km detail is smoothed back to 12 km before any station sees it, and that step also feeds the error; (c) the frozen edges are the same in both arms, so they are not the cause. The MSLP bias nearly doubles across the whole domain, not just in the box, while the RMSE ratio stays near 1. That points to a mass or surface-pressure offset in the Voronoi run (C1 already shows 28 Pa rms at the start), not a weather difference. Eight cycles in one early-December regime is a small sample: the intervals count cycles, not stations.
+
+**Status.** V4c done; gate passed (C2, C3); C4 failed. Before more speed work on mesh D, the box error should be probed (shoreline land/water and z0 on the 6 km cells; mesh-to-grid output; the MSLP offset), as the project's probe-first method asks.
 
 ---
 
