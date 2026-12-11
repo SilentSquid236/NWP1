@@ -1,0 +1,31 @@
+Test V4f -- result (2026-12-07). Predictions: v4f_predictions.txt (md5 f67310d6),
+written before any V4f code. Cloud container, 2 cores. Code: vk_sigma_small
+in voronoi_kernels.c, CSigmaTendency.small in csigma.py, the fused path in
+SplitRegionalVoronoiSigma.step (default when the C tendency is on; m.fused =
+False keeps the per-call loop). Raw: v4f_results.jsonl.
+
+Redirect, recorded: the user approved "the physics in C"; the probe before
+this file showed the physics at ~11 % of a split step on mesh D, so the work
+went to the small steps instead, and the user was told before any code.
+One correction before the test: the first coding reset the specified edge
+winds before the mass step; the NumPy loop resets them after it, and cells
+next to the zone see those winds in their divergence. Changed before F1.
+
+F1  HELD. One large step, V4b test mesh, JW06, everything on, ns = 6: fused
+    vs per-call small steps: max differences 0.0 in u, theta and pi (bit
+    identical). Note: the per-call loop's small steps also run in C (one
+    call per mode); the C-vs-NumPy agreement rests on V4e's mode checks.
+F2  HELD. 24 h JW06, ns = 6, fused (2 threads) vs V4e's run (per-call, 1
+    thread): lowest-level wind, surface pressure and lowest-level theta
+    identical (difference 0.0). 466.5 s wall for 24 h on 2 threads.
+F3  FAILED (narrowly). Mesh D, ns = 12 (dt 20.1 s), one thread: 9.52 s per
+    large step with the per-call loop, 5.25 s fused (1.81x; predicted
+    <= 5.0 s).
+F4  FAILED. Two threads 3.69 s: 1.42x one thread (predicted >= 1.6x).
+
+Projection (not a prediction). A day on mesh D at ns = 12 is ~4,300 large
+steps: ~6.3 h on one thread, ~4.4 h on two. About 2 s of each large step
+does not use threads (NumPy column physics, wind reconstruction and
+projection, lateral relaxation, step bookkeeping), so even with many server
+threads a day stays above ~2.4 h. That remainder -- now mostly the physics
+-- is the next cost to move to C.

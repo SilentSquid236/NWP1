@@ -91,3 +91,42 @@ class CSigmaTendency:
                                 "lnpbar", "piv", "q", "qe", "K", "sdot_e", "Fth", "wc1",
                                 "wc2", "we1", "we2", "wv1")])
         return du, dth, dpi
+
+    # ---- V4f: one RK stage of split-explicit small steps --------------------
+    def small(self, u, theta, pi, Su, St, Sp, nsub, dts, nu_small, spec_e, spec_c,
+              lb0, lb1):
+        """All nsub small steps of a stage (vk_sigma_small); returns new
+        (u, theta, pi). lb0, lb1: lateral data (u, theta, pi) at the stage's
+        start and end; spec_e, spec_c: the specified zone."""
+        nz, nc, ne, nv = self.dims
+        mdl = self.model
+        t, W = self.t, self.W
+        D = lambda a: a.ctypes.data_as(_D)                       # noqa: E731
+        L = lambda a: a.ctypes.data_as(_L)                       # noqa: E731
+        f8 = np.float64
+        u = np.array(u, dtype=f8, order="C")
+        th = np.array(theta, dtype=f8, order="C")
+        pi_ = np.array(pi, dtype=f8, order="C")
+        if not hasattr(self, "_sw"):
+            self._sw = {k: np.zeros(s) for k, s in (
+                ("psi", (nz, nc)), ("dvu", (nz, nc)), ("dpi", nc), ("dth", (nz, nc)))}
+            self._phis = _c(mdl.phi_s, f8)
+        sw = self._sw
+        arr = [_c(a, f8) for a in (Su, St, Sp, lb0[0], lb0[1], lb0[2], lb1[0], lb1[1], lb1[2])]
+        se = _c(spec_e, np.uint8)
+        sc = _c(spec_c, np.uint8)
+        nu = None if nu_small is None else _c(nu_small, f8)
+        self.lib.vk_sigma_small(
+            ctypes.c_int(nz), ctypes.c_int64(nc), ctypes.c_int64(ne), ctypes.c_int(self.maxE),
+            ctypes.c_int(int(nsub)), ctypes.c_double(dts),
+            L(t["c0"]), L(t["c1"]), L(t["eoc"]), D(t["div_w"]), D(t["dc"]), D(t["area"]),
+            D(self._phis), (D(nu) if nu is not None else ctypes.cast(None, _D)),
+            D(self.lv["sigma"]), D(self.lv["sigma_half"]), D(self.lv["ds"]),
+            ctypes.c_double(mdl.lev.p_top),
+            *[D(a) for a in arr[:3]], se.ctypes.data_as(_U8), sc.ctypes.data_as(_U8),
+            *[D(a) for a in arr[3:]],
+            D(u), D(th), D(pi_),
+            D(W["pe"]), D(W["F"]), D(W["divF"]), D(W["sdot"]), D(W["p"]), D(W["lnp"]),
+            D(W["T"]), D(W["phi"]), D(W["T0"]), D(sw["psi"]), D(W["Fth"]), D(sw["dvu"]),
+            D(sw["dpi"]), D(sw["dth"]))
+        return u, th, pi_

@@ -1,0 +1,31 @@
+Test V4f -- predictions (written 2026-12-07, before any V4f code). Making the
+split-explicit step (V4e) cheaper.
+
+Why (probe, 2026-12-07, before this file): mesh D, ns = 12 (dt 20.1 s), one
+thread: 10.5 s per large step. cProfile: the 47 C tendency calls 5.4 s (42 of
+them small-step PGF / MASS calls, each still computing quantities its mode
+does not need), the small-step divergence damping in NumPy ~2.2 s, the
+Python small-step loop ~1.4 s, edge resets 0.2 s; the column physics only
+~1.1 s (~11 %). So the user's go-ahead for "the physics in C" is redirected,
+with a message to the user, to the part that costs: the small steps.
+
+Design (fixed now):
+  * vk_sigma_small in voronoi_kernels.c runs ALL nsub small steps of one RK
+    stage in one call: PGF from the current pi, theta (only what the PGF
+    needs); divergence damping nu_small grad(div u); u update with the slow
+    tendency; MASS terms with the new u (only what they need); pi and theta
+    updates; reset of the specified edge zone to the lateral data, linear in
+    time between the stage's start and end values (exact for frozen or
+    piecewise-linear driving data, since large steps divide the hour).
+  * SplitRegionalVoronoiSigma uses it when the C tendency is on; the NumPy
+    small-step loop stays as the reference.
+
+Predictions.
+  F1  One large step on the V4b test mesh (JW06, everything on, ns = 6):
+      fused C vs the NumPy small-step loop (both with the C slow tendency):
+      max |du| < 1e-9 m/s, |dtheta| < 1e-9 K, |dpi| < 1e-6 Pa.
+  F2  24 h JW06 run, ns = 6, test mesh: fused vs V4e's run: max |du| at
+      24 h < 1e-6 m/s.
+  F3  Mesh D, ns = 12, one thread: a large step <= 5.0 s (from 10.5 s).
+  F4  Two threads: >= 1.6x one thread on the fused small steps.
+Projection to a day on mesh D reported from F3/F4.

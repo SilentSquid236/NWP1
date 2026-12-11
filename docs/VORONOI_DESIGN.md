@@ -223,6 +223,15 @@ measured there and switched to the same form on 2026-12-06 (test P90).
   thread (projected). Next cost to remove: the NumPy column physics and wind
   reconstruction, into C.
 
+## After V4f (2026-12-07)
+
+- **Small steps fused into one C call per RK stage**: bit-identical to the
+  per-call path, a mesh-D large step 9.5 s -> 5.25 s on one thread.
+- **Mesh D for a day**, projected: ~6.3 h on one thread, ~4.4 h on two; at
+  least ~2.4 h on any number of threads, because ~2 s of each large step
+  (NumPy column physics, wind reconstruction, relaxation) does not use
+  threads. That is the next cost to move to C.
+
 ## Open questions for the user
 
 - Mesh generation for V3 needs a general spherical Delaunay

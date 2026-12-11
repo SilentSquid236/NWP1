@@ -304,6 +304,13 @@ class SplitRegionalVoronoiSigma(RegionalVoronoiSigma):
             self.time = tstart + (0.0 if nsub == self.ns // 3 else
                                   dt / 3 if nsub == self.ns // 2 else dt / 2)
             Su, St, Sp = self.slow_tendencies(us, ts, ps)
+            ck = getattr(self, "_ck", None)
+            if ck is not None and getattr(self, "fused", True):
+                # V4f: the stage's small steps in one C call
+                us, ts, ps = ck.small(u0, t0, p0, Su, St, Sp, nsub, dts, self.nu_small,
+                                      self.spec_e, self.spec_c, self.lbc(tstart),
+                                      self.lbc(tstart + nsub * dts))
+                continue
             u, th, pi = u0, t0, p0
             for j in range(nsub):
                 du = VoronoiSigma.tendencies(self, u, th, pi, self.PGF)[0]

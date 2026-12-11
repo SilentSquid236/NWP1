@@ -6089,6 +6089,22 @@ The kernel also builds and agrees on the desktop (4 threads, NumPy 2.2). The ear
 
 ---
 
+## 2026-12-07 — V4f: a stage of small steps in one C call; the physics becomes the next cost
+
+**Context.** The user: "lets do it", approving my proposal to move the column physics to C. A probe before any code (cProfile, mesh D, ns = 12, one thread, 10.5 s per large step) showed the physics at only ~11 %; the 42 small-step C calls (52 %), the small-step divergence damping in NumPy (~21 %) and the Python small-step loop dominated. My earlier statement that the physics was the biggest remaining cost was carried over from the unsplit profile and was wrong. I told the user and redirected the work to the small steps before writing code.
+
+**Hypothesis.** `src/voronoi/v4f_predictions.txt` (md5 f67310d6): F1 one large step with the fused kernel equals the per-call path to 1e-9; F2 a 24 h JW06 run equals V4e's to 1e-6 m/s; F3 a large step on mesh D ≤ 5.0 s on one thread; F4 ≥ 1.6× from two threads.
+
+**Method.** `vk_sigma_small`: all small steps of one RK stage in one call — PGF (only what it needs), divergence damping, u update, mass and θ terms with the new u, π and θ updates, the specified-zone reset (linear in time between the stage's ends; exact for frozen or hourly-linear data). One ordering error caught before the test (edge winds reset before the mass step instead of after, as in NumPy).
+
+**Result.** `src/voronoi/v4f_result.txt`. F1 and F2 bit-identical (difference 0.0 after one step and after 24 h). F3 5.25 s per large step (from 9.52 s, 1.81×; predicted ≤ 5.0 s, failed narrowly). F4 1.42× on two threads (predicted 1.6×, failed).
+
+**Interpretation.** The fused kernel is exact and nearly halves a large step. A day on mesh D now projects to ~6.3 h on one thread, ~4.4 h on two. About 2 s of each large step does not use threads — the NumPy physics, wind reconstruction, relaxation and bookkeeping — so even the server's many threads leave a floor of ~2.4 h per day. Now the physics really is the next cost.
+
+**Status.** V4f done. Next: the column physics and wind reconstruction in C. V4c pending on the server.
+
+---
+
 ## 2026-12-05 — MFG: a moist first guess for the 12 km analysis; not adopted (the test period lacked the problem)
 
 **Context.** Prompts 275-276. Over 12-01 18Z to 12-03 06Z the 12 km analysis had a warm layer at 925-850 hPa (+1 to +3.5 K against the GFS f000 analysis) and T850 > T950 in 33-35 % of low-lying columns at 00/06/12Z, against GFS 6-14 % (none at 18Z; `inversion_check.txt`). Its first guess is the previous cycle's dry hydrostatic 12 km forecast at +6 h (fixed edges), which was up to +5.4 K warm at 900 hPa. The user asked to make the 12 km model moist; the product already is, so the test replaced the dry first-guess run.

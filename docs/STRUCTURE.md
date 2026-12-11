@@ -228,6 +228,7 @@ NWP_Deployment_Package/
 |   |   |-- test_fused.py                 # suite for fused.py
 |   |   |-- test_v4b.py                   # suite for v4b.py
 |   |   |-- test_v4d.py                   # suite for v4d.py
+|   |   |-- test_v4f.py                   # suite for v4f.py
 |   |   |-- test_voronoi.py               # suite for voronoi.py
 |   |   |-- v1_predictions.txt            # (unannotated)
 |   |   |-- v1_predictions_erratum.txt    # (unannotated)
@@ -270,6 +271,9 @@ NWP_Deployment_Package/
 |   |   |-- v4e_predictions.txt           # (unannotated)
 |   |   |-- v4e_result.txt                # (unannotated)
 |   |   |-- v4e_results.jsonl             # (unannotated)
+|   |   |-- v4f_predictions.txt           # (unannotated)
+|   |   |-- v4f_result.txt                # (unannotated)
+|   |   |-- v4f_results.jsonl             # (unannotated)
 |   |   `-- voronoi_kernels.c             # (unannotated)
 |   |-- autoregressive_dataset.py         # training pairs for the emulator; numeric f-hour sort  [SUPERSEDED]
 |   |-- forecast.py                       # end-to-end driver, sigma core over real terrain

@@ -453,3 +453,165 @@ void vk_sigma_tend(
         }
     }
 }
+
+/* ------------------------------------------------------------------------
+ * V4f: all nsub forward-backward small steps of one RK stage of the split-
+ * explicit scheme (sigma_regional.SplitRegionalVoronoiSigma.step), in one
+ * call. Starting from (u, th, pi) = the state at the start of the large step
+ * (overwritten with the result), each small step j:
+ *   u  += dts (Su + PGF(pi, th) + nu_small grad(div u))
+ *   th += dts (St + MASS_theta(u_new, th, pi)); pi += dts (Sp + MASS_pi)
+ *   specified zone reset to lb0 + (j+1)/nsub (lb1 - lb0).
+ * Operation order follows the NumPy loop (VoronoiSigma.tendencies modes
+ * PGF and MASS). nu_small may be NULL (no damping).
+ * ---------------------------------------------------------------------- */
+void vk_sigma_small(
+    int nz, int64_t nc, int64_t ne, int maxE, int nsub, double dts,
+    const int64_t *c0, const int64_t *c1, const int64_t *eoc,
+    const double *div_w, const double *dc, const double *area,
+    const double *phi_s, const double *nu_small,
+    const double *sigma, const double *sigma_half, const double *ds, double p_top,
+    const double *Su, const double *St, const double *Sp,
+    const uint8_t *spec_e, const uint8_t *spec_c,
+    const double *ub0, const double *tb0, const double *pb0,
+    const double *ub1, const double *tb1, const double *pb1,
+    double *u, double *th, double *pi,
+    /* work */
+    double *pe, double *F, double *divF, double *sdot, double *p, double *lnp,
+    double *T, double *phi, double *T0, double *psi, double *Fth, double *dvu,
+    double *dpi, double *dth)
+{
+    double asum = 0.0;
+    for (int64_t c = 0; c < nc; c++) asum += area[c];
+    #pragma omp parallel
+    for (int j = 0; j < nsub; j++) {
+        /* --- PGF from the current pi, theta --- */
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t c = 0; c < nc; c++) {
+                double pp = p_top + sigma[k] * pi[c];
+                p[k * nc + c] = pp;
+                lnp[k * nc + c] = log(pp);
+                T[k * nc + c] = th[k * nc + c] * pow(pp / P0_, KAPPA_);
+            }
+        #pragma omp for schedule(static)
+        for (int64_t c = 0; c < nc; c++) {
+            int kb = nz - 1;
+            phi[kb * nc + c] = phi_s[c] + RD_ * T[kb * nc + c]
+                               * log((p_top + pi[c]) / p[kb * nc + c]);
+            for (int k = nz - 2; k >= 0; k--) {
+                double Tl = 0.5 * (T[k * nc + c] + T[(k + 1) * nc + c]);
+                phi[k * nc + c] = phi[(k + 1) * nc + c]
+                                  + RD_ * Tl * log(p[(k + 1) * nc + c] / p[k * nc + c]);
+            }
+        }
+        #pragma omp for schedule(static)
+        for (int k = 0; k < nz; k++) {
+            double s = 0.0;
+            for (int64_t c = 0; c < nc; c++) s += T[k * nc + c] * area[c];
+            T0[k] = s / asum;
+        }
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t c = 0; c < nc; c++) {
+                psi[k * nc + c] = phi[k * nc + c] + RD_ * T0[k] * lnp[k * nc + c];
+                if (nu_small) {             /* div u for the damping */
+                    const int64_t *ix = eoc + c * (int64_t)maxE;
+                    const double *dw = div_w + c * (int64_t)maxE;
+                    double s = 0.0;
+                    for (int m = 0; m < maxE; m++) {
+                        int64_t e = ix[m];
+                        s += ((e < ne) ? u[k * ne + e] : 0.0) * dw[m];
+                    }
+                    dvu[k * nc + c] = s;
+                }
+            }
+        /* --- u forward --- */
+        double w1 = (double)(j + 1) / (double)nsub;
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t e = 0; e < ne; e++) {
+                int64_t a = c0[e], b = c1[e];
+                double gpsi = (psi[k * nc + b] - psi[k * nc + a]) / dc[e];
+                double glnp = (lnp[k * nc + b] - lnp[k * nc + a]) / dc[e];
+                double Tm = 0.5 * ((T[k * nc + a] - T0[k]) + (T[k * nc + b] - T0[k]));
+                double r = 0.0 - (gpsi + (RD_ * Tm) * glnp);
+                if (nu_small)
+                    r = r + nu_small[e] * ((dvu[k * nc + b] - dvu[k * nc + a]) / dc[e]);
+                /* the specified zone is reset after the mass step, as in NumPy */
+                F[k * ne + e] = u[k * ne + e] + dts * (Su[k * ne + e] + r);
+            }
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t e = 0; e < ne; e++) u[k * ne + e] = F[k * ne + e];
+        /* --- MASS with the new u, old pi and theta --- */
+        #pragma omp for schedule(static)
+        for (int64_t e = 0; e < ne; e++) pe[e] = 0.5 * (pi[c0[e]] + pi[c1[e]]);
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t e = 0; e < ne; e++) {
+                double f = pe[e] * u[k * ne + e];
+                F[k * ne + e] = f;
+                Fth[k * ne + e] = f * (0.5 * (th[k * nc + c0[e]] + th[k * nc + c1[e]]));
+            }
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t c = 0; c < nc; c++) {
+                const int64_t *ix = eoc + c * (int64_t)maxE;
+                const double *dw = div_w + c * (int64_t)maxE;
+                double s = 0.0, sth = 0.0;
+                for (int m = 0; m < maxE; m++) {
+                    int64_t e = ix[m];
+                    s += ((e < ne) ? F[k * ne + e] : 0.0) * dw[m];
+                    sth += ((e < ne) ? Fth[k * ne + e] : 0.0) * dw[m];
+                }
+                divF[k * nc + c] = s;
+                dth[k * nc + c] = sth;      /* div(F theta) for now */
+            }
+        #pragma omp for schedule(static)
+        for (int64_t c = 0; c < nc; c++) {
+            double total = 0.0;
+            for (int k = 0; k < nz; k++) total += divF[k * nc + c] * ds[k];
+            double dp = -total;
+            dpi[c] = dp;
+            double part = 0.0;
+            sdot[c] = (-0.0 - sigma_half[0] * dp) / pi[c];
+            for (int k = 0; k < nz; k++) {
+                part += divF[k * nc + c] * ds[k];
+                sdot[(k + 1) * nc + c] = (-part - sigma_half[k + 1] * dp) / pi[c];
+            }
+        }
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t c = 0; c < nc; c++) {
+                double t = 0.0 + ((-(dth[k * nc + c] - th[k * nc + c] * divF[k * nc + c]) / pi[c])
+                                  - vadv_point(th, sdot, nc, nz, k, c, ds));
+                psi[k * nc + c] = th[k * nc + c] + dts * (St[k * nc + c] + t);  /* new theta */
+            }
+        #pragma omp for schedule(static)
+        for (int64_t c = 0; c < nc; c++) {
+            double pn = pi[c] + dts * (Sp[c] + dpi[c]);
+            if (spec_c[c]) pn = pb0[c] + w1 * (pb1[c] - pb0[c]);
+            dpi[c] = pn;                    /* new pi, held */
+        }
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t c = 0; c < nc; c++) {
+                double tn = psi[k * nc + c];
+                if (spec_c[c]) {
+                    double x0 = tb0[k * nc + c], x1 = tb1[k * nc + c];
+                    tn = x0 + w1 * (x1 - x0);
+                }
+                th[k * nc + c] = tn;
+            }
+        #pragma omp for schedule(static)
+        for (int64_t c = 0; c < nc; c++) pi[c] = dpi[c];
+        #pragma omp for collapse(2) schedule(static)
+        for (int k = 0; k < nz; k++)
+            for (int64_t e = 0; e < ne; e++)
+                if (spec_e[e]) {
+                    double x0 = ub0[k * ne + e], x1 = ub1[k * ne + e];
+                    u[k * ne + e] = x0 + w1 * (x1 - x0);
+                }
+    }
+}
