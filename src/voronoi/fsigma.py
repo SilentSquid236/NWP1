@@ -83,3 +83,36 @@ class FSigmaTendency:
                                   "lnpbar", "piv", "q", "qe", "K", "sdot_e", "Fth", "wc1",
                                   "wc2", "we1", "we2", "wv1")])
         return du, dth, dpi
+
+    # ---- one RK stage of split-explicit small steps (vk_small.f90) ----------
+    def small(self, u, theta, pi, Su, St, Sp, nsub, dts, nu_small, spec_e, spec_c, lb0, lb1):
+        """All nsub small steps of a stage; returns new (u, theta, pi), as
+        csigma.CSigmaTendency.small. lb0, lb1: lateral (u, theta, pi) at the
+        stage's start and end; spec_e, spec_c: the specified zone."""
+        nz, nc, ne, nv = self.dims
+        self._threads()
+        t, W = self.t, self.W
+        u = np.array(u, dtype=np.float64, order="C")
+        th = np.array(theta, dtype=np.float64, order="C")
+        pi_ = np.array(pi, dtype=np.float64, order="C")
+        if not hasattr(self, "_sw"):
+            self._sw = {k: np.zeros(s) for k, s in (
+                ("psi", (nz, nc)), ("dvu", (nz, nc)), ("dpi", nc), ("dth", (nz, nc)))}
+            self._phis = f64(self.model.phi_s)
+            self._nu0 = np.zeros(ne)
+        sw = self._sw
+        has_nu = nu_small is not None
+        nu = f64(nu_small) if has_nu else self._nu0
+        arr = [f64(a) for a in (Su, St, Sp, lb0[0], lb0[1], lb0[2], lb1[0], lb1[1], lb1[2])]
+        self.lib.vkf_sigma_small(
+            _i(nz), _l(nc), _l(ne), _i(self.maxE), _i(int(nsub)), _d(dts),
+            ptr(t["c0"]), ptr(t["c1"]), ptr(t["eoc"]), ptr(t["div_w"]), ptr(t["dc"]),
+            ptr(t["area"]), ptr(self._phis), _i(int(has_nu)), ptr(nu),
+            ptr(self.lv["sigma"]), ptr(self.lv["sigma_half"]), ptr(self.lv["ds"]),
+            _d(self.model.lev.p_top), *[ptr(a) for a in arr[:3]],
+            ptr(fkernels.u8(spec_e)), ptr(fkernels.u8(spec_c)), *[ptr(a) for a in arr[3:]],
+            ptr(u), ptr(th), ptr(pi_),
+            ptr(W["pe"]), ptr(W["F"]), ptr(W["divF"]), ptr(W["sdot"]), ptr(W["p"]),
+            ptr(W["lnp"]), ptr(W["T"]), ptr(W["phi"]), ptr(W["T0"]), ptr(sw["psi"]),
+            ptr(W["Fth"]), ptr(sw["dvu"]), ptr(sw["dpi"]), ptr(sw["dth"]))
+        return u, th, pi_

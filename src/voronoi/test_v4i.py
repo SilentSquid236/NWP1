@@ -71,6 +71,97 @@ def test_tend_threads():
     assert all(np.array_equal(x, y) for x, y in zip(a, b))
 
 
+# ---- I3, I4, I5: the fused small steps and the wiring --------------------------
+def _stage_args(m, nsub):
+    Su, St, Sp = m.slow_tendencies(m.u, m.theta, m.pi)
+    return (m.u, m.theta, m.pi, Su, St, Sp, nsub, m.dt_small, m.nu_small, m.spec_e, m.spec_c,
+            m.lbc(m.time), m.lbc(m.time + nsub * m.dt_small))
+
+
+def test_small_stage():
+    import fsigma
+    for ns in (6, 12):
+        m = split_model(ns=ns)
+        f = fsigma.FSigmaTendency(m, 1)
+        for nsub in (ns // 3, ns):
+            args = _stage_args(m, nsub)
+            a = m._ck.small(*args)
+            b = f.small(*args)
+            for x, y, name in zip(b, a, ("u", "theta", "pi")):
+                BITWISE[f"small ns{ns} nsub{nsub} {name}"] = bool(np.array_equal(x, y))
+                assert rel(x, y) <= 1e-14, (ns, nsub, name, rel(x, y))
+    print(f"  bit-identical {sum(v for k, v in BITWISE.items() if k.startswith('small'))}"
+          f"/{sum(1 for k in BITWISE if k.startswith('small'))}")
+
+
+def test_small_moving_edges():
+    """Lateral data that change across the stage, so the time interpolation
+    of the specified zone (w1) is exercised; with frozen data it is not."""
+    import fsigma
+    m = split_model(ns=6)
+    args = list(_stage_args(m, 6))
+    rng = np.random.default_rng(3)
+    u1, t1, p1 = args[12]
+    args[12] = (u1 + rng.standard_normal(u1.shape), t1 + rng.standard_normal(t1.shape),
+                p1 + 30.0 * rng.standard_normal(p1.shape))
+    a = m._ck.small(*args)
+    b = fsigma.FSigmaTendency(m, 1).small(*args)
+    for x, y, name in zip(b, a, ("u", "theta", "pi")):
+        BITWISE[f"small moving {name}"] = bool(np.array_equal(x, y))
+        assert rel(x, y) <= 1e-14, (name, rel(x, y))
+
+
+def test_small_no_damping():
+    import fsigma
+    m = split_model(ns=6)
+    m.nu_small = None
+    args = _stage_args(m, 6)
+    a = m._ck.small(*args)
+    b = fsigma.FSigmaTendency(m, 1).small(*args)
+    assert all(rel(x, y) <= 1e-14 for x, y in zip(b, a))
+
+
+def test_small_threads():
+    import fsigma
+    m = split_model(ns=6)
+    args = _stage_args(m, 6)
+    a = fsigma.FSigmaTendency(m, 1).small(*args)
+    b = fsigma.FSigmaTendency(m, 4).small(*args)
+    assert all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def test_use_fortran_all_parts():
+    a = split_model(land=True)
+    b = _copy_model(a)
+    b.use_fortran(1, parts=("physics", "tendency", "small"))
+    assert type(b._ck).__name__ == "FSigmaTendency"
+    a.use_fortran(1)                    # physics only: C tendency and small steps
+    for _ in range(2):
+        a.step()
+        b.step()
+    r = (rel(b.u, a.u), rel(b.theta, a.theta), rel(b.pi, a.pi))
+    assert max(r) <= 1e-12, r
+
+
+def test_v4i_24h():
+    """I4: 24 h JW06, ns = 6, all in Fortran vs the V4f path (C tendency and
+    small steps, NumPy physics): max |du| < 1e-6 m/s. NWP_V4I_LONG=1 only."""
+    if os.environ.get("NWP_V4I_LONG") != "1":
+        print("  (skipped: set NWP_V4I_LONG=1)")
+        return
+    a = split_model()
+    b = _copy_model(a)
+    b.use_fortran(2, parts=("physics", "tendency", "small"))
+    a._ck = type(a._ck)(a, 2)
+    n = int(round(24 * 3600 / a.dt))
+    for _ in range(n):
+        a.step()
+        b.step()
+    d = float(np.abs(b.u - a.u).max())
+    print(f"  24 h: steps {n}, max|du| {d:.3e} m/s, max|u| {np.abs(a.u).max():.2f}")
+    assert np.isfinite(d) and d < 1e-6, d
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f) and (len(sys.argv) < 2 or n in sys.argv[1:])]

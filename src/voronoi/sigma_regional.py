@@ -127,18 +127,28 @@ class VoronoiSigmaPhysics(VoronoiSigma):
         return a[:, None, :]
 
     # ---- V4h: Fortran (fphysics.py, fortran/); NumPy stays the reference ----
-    FORTRAN_PARTS = frozenset({"physics"})
+    FORTRAN_PARTS = frozenset({"physics", "tendency", "small"})
 
     def use_fortran(self, threads=None, parts=("physics",)):
         """Run the given parts in Fortran: "physics" = cell winds, column
         physics, land surface, PAV, sponge, lateral relaxation and the
-        specified-zone reset (stage V4h, v4h_predictions.txt)."""
+        specified-zone reset (stage V4h, v4h_predictions.txt); "tendency"
+        and "small" (together) = the adiabatic tendency and the fused small
+        steps in place of the C kernels (stage V4i, v4i_predictions.txt)."""
         parts = set(parts)
         bad = parts - self.FORTRAN_PARTS
         if bad:
             raise ValueError(f"unknown Fortran parts {sorted(bad)}; known {sorted(self.FORTRAN_PARTS)}")
         import fphysics
-        self._fp = fphysics.FColumnPhysics(self, threads)
+        if "physics" in parts:
+            self._fp = fphysics.FColumnPhysics(self, threads)
+        if parts & {"tendency", "small"}:
+            # V4i: the Fortran tendency object takes the C one's place;
+            # it serves both the tendency calls and the fused small steps
+            if parts & {"tendency", "small"} != {"tendency", "small"}:
+                raise ValueError('"tendency" and "small" go together (one object serves both)')
+            import fsigma
+            self._ck = fsigma.FSigmaTendency(self, threads)
         self._fparts = parts
         return self
 
