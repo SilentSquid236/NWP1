@@ -53,3 +53,84 @@ class FCellWinds:
                              ptr(self.pe0), ptr(self.pn0), ptr(self.pe1), ptr(self.pn1),
                              ptr(ve), ptr(vn), ptr(u))
         return u
+
+
+_d = ctypes.c_double
+STABILITY = {"cutoff": 1, "louis": 2}
+
+
+def _drag_ri_crit():
+    """surface_drag's own default ri_crit, read live (physics_tendencies
+    does not pass one)."""
+    import inspect
+    from surface import surface_drag
+    return inspect.signature(surface_drag).parameters["ri_crit"].default
+
+
+class FColumnPhysics:
+    """VoronoiSigmaPhysics' column physics in Fortran. tendencies() mirrors
+    physics_tendencies(); drag() and mixing() mirror the production
+    functions on (nz, nCells) arrays. Instance knobs (z0, theta_surface,
+    land_surface, ri_crit, k_max, mixing_length, drag, mixing) are read from
+    the model at every call, as the NumPy path does."""
+
+    def __init__(self, model, threads=None):
+        from land_surface import LOUIS_B, LOUIS_D, LOUIS_CM, LOUIS_CH
+        self.model = model
+        self.lib = fkernels.load()
+        if threads:
+            fkernels.set_threads(self.lib, threads)
+        fkernels.set_constants(self.lib)
+        self.lib.vkf_louis_constants(_d(LOUIS_B), _d(LOUIS_D), _d(LOUIS_CM), _d(LOUIS_CH))
+        self.wind = FCellWinds(model.wind, threads)
+        lev = model.lev
+        self.nz = int(lev.nz)
+        self.sigma, self.sigma_half = f64(lev.sigma), f64(lev.sigma_half)
+        self.p_top = float(lev.p_top)
+        self.nc = self.wind.nc
+        self.drag_ri_crit = _drag_ri_crit()
+
+    def _cells(self, a):
+        return f64(np.broadcast_to(np.asarray(a, dtype=np.float64), (1, self.nc)).reshape(self.nc))
+
+    def _drag_into(self, due, dvn, ue, vn, theta, pi, z0, theta_s, stability):
+        has_ts = theta_s is not None
+        ts = self._cells(theta_s) if has_ts else np.zeros(self.nc)
+        self.lib.vkf_drag(_i(self.nz), _l(self.nc), ptr(self.sigma), ptr(self.sigma_half),
+                          _d(self.p_top), _i(STABILITY[stability] if has_ts else 0),
+                          _i(int(has_ts)), ptr(self._cells(z0)), ptr(ts),
+                          _d(self.drag_ri_crit), ptr(f64(ue)), ptr(f64(vn)), ptr(f64(theta)),
+                          ptr(f64(pi)), ptr(due), ptr(dvn))
+
+    def _mix_into(self, due, dvn, dth, ue, vn, theta, pi):
+        m = self.model
+        self.lib.vkf_mixing(_i(self.nz), _l(self.nc), ptr(self.sigma), ptr(self.sigma_half),
+                            _d(self.p_top), _d(m.ri_crit), _d(m.k_max), _d(m.mixing_length),
+                            ptr(f64(ue)), ptr(f64(vn)), ptr(f64(theta)), ptr(f64(pi)),
+                            ptr(due), ptr(dvn), ptr(dth))
+
+    def drag(self, ue, vn, theta, pi, z0, theta_s, stability):
+        """surface_drag(...) -> (du, dv), each (nz, nCells)."""
+        due, dvn = np.zeros((self.nz, self.nc)), np.zeros((self.nz, self.nc))
+        self._drag_into(due, dvn, ue, vn, theta, pi, z0, theta_s, stability)
+        return due, dvn
+
+    def mixing(self, ue, vn, theta, pi):
+        """vertical_mixing(...) with the model's ri_crit, k_max and
+        mixing_length -> (du, dv, dtheta)."""
+        z = [np.zeros((self.nz, self.nc)) for _ in range(3)]
+        self._mix_into(*z, ue, vn, theta, pi)
+        return tuple(z)
+
+    def tendencies(self, u, theta, pi):
+        """physics_tendencies(u, theta, pi) -> (due, dvn, dth, ue, vn)."""
+        m = self.model
+        ue, vn = self.wind.reconstruct(u)
+        due, dvn, dth = (np.zeros((self.nz, self.nc)) for _ in range(3))
+        theta, pi = f64(theta), f64(pi)
+        if m.drag:
+            self._drag_into(due, dvn, ue, vn, theta, pi, m.z0, m.theta_surface,
+                            "louis" if m.land_surface is not None else "cutoff")
+        if m.mixing:
+            self._mix_into(due, dvn, dth, ue, vn, theta, pi)
+        return due, dvn, dth, ue, vn

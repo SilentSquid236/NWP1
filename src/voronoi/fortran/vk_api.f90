@@ -5,6 +5,7 @@ module vk_api
   use, intrinsic :: iso_c_binding
   use vk_kinds
   use vk_winds
+  use vk_physics
   !$ use omp_lib
   implicit none
 contains
@@ -46,5 +47,34 @@ contains
     real(c_double), intent(out) :: u(ne, nz)
     call vk_project(int(nz), nc, ne, c0, c1, pe0, pn0, pe1, pn1, ve, vn, u)
   end subroutine vkf_project
+
+  subroutine vkf_louis_constants(b, d, cm, ch) bind(C, name="vkf_louis_constants")
+    real(c_double), value :: b, d, cm, ch
+    louis_b = b; louis_d = d; louis_cm = cm; louis_ch = ch
+  end subroutine vkf_louis_constants
+
+  subroutine vkf_drag(nz, nc, sigma, sigma_half, p_top, stability, has_ts, z0, &
+                      theta_s, ri_crit, ue, vn, theta, pi, due, dvn) bind(C, name="vkf_drag")
+    integer(c_int), value :: nz, stability, has_ts
+    integer(c_int64_t), value :: nc
+    real(c_double), value :: p_top, ri_crit
+    real(c_double), intent(in) :: sigma(nz), sigma_half(nz + 1), z0(nc), theta_s(nc), pi(nc)
+    real(c_double), intent(in) :: ue(nc, nz), vn(nc, nz), theta(nc, nz)
+    real(c_double), intent(inout) :: due(nc, nz), dvn(nc, nz)
+    call vk_drag(int(nz), nc, sigma, sigma_half, p_top, int(stability), int(has_ts), &
+                 z0, theta_s, ri_crit, ue, vn, theta, pi, due, dvn)
+  end subroutine vkf_drag
+
+  subroutine vkf_mixing(nz, nc, sigma, sigma_half, p_top, ri_crit, k_max, mlen, &
+                        ue, vn, theta, pi, due, dvn, dth) bind(C, name="vkf_mixing")
+    integer(c_int), value :: nz
+    integer(c_int64_t), value :: nc
+    real(c_double), value :: p_top, ri_crit, k_max, mlen
+    real(c_double), intent(in) :: sigma(nz), sigma_half(nz + 1), pi(nc)
+    real(c_double), intent(in) :: ue(nc, nz), vn(nc, nz), theta(nc, nz)
+    real(c_double), intent(inout) :: due(nc, nz), dvn(nc, nz), dth(nc, nz)
+    call vk_mixing(int(nz), nc, sigma, sigma_half, p_top, ri_crit, k_max, mlen, &
+                   ue, vn, theta, pi, due, dvn, dth)
+  end subroutine vkf_mixing
 
 end module vk_api

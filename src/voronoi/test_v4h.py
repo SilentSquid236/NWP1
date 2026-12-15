@@ -90,6 +90,85 @@ def test_winds_threads():
     assert np.array_equal(a.project(e1, n1), b.project(e1, n1))
 
 
+# ---- H2: drag and vertical mixing --------------------------------------------
+def _columns(seed=1):
+    """Cell columns that reach every branch of drag and mixing: surface
+    warmer and colder than the air (both signs of Ri_b, past ri_crit), calm
+    cells (the 0.01 floor on |V|^2), a z0 map with sea and forest values."""
+    m = jw_state(seed)
+    ue, vn = m.wind.reconstruct(m.u)
+    rng = np.random.default_rng(seed)
+    nc = ue.shape[1]
+    ue[:, :5] = 0.0
+    vn[:, :5] = 0.0
+    theta_s = m.theta[-1] + rng.uniform(-6.0, 6.0, nc)
+    z0 = np.where(rng.random(nc) < 0.3, 0.0002, 1.0)
+    return m, ue, vn, theta_s, z0
+
+
+def _c3(a):
+    return a[:, None, :]
+
+
+def test_drag_cutoff():
+    from fphysics import FColumnPhysics
+    from surface import surface_drag
+    m, ue, vn, ths, z0 = _columns()
+    fp = FColumnPhysics(m, threads=1)
+    for theta_s in (None, ths):
+        a, b, _ = surface_drag(_c3(ue), _c3(vn), _c3(m.theta), m.pi[None, :], m.lev, z0=z0[None, :],
+                               theta_s=None if theta_s is None else theta_s[None, :],
+                               stability="cutoff")
+        fa, fb = fp.drag(ue, vn, m.theta, m.pi, z0, theta_s, "cutoff")
+        assert np.all(fa[:-1] == 0) and np.all(fb[:-1] == 0)
+        assert rel(fa, a[:, 0]) <= 1e-12 and rel(fb, b[:, 0]) <= 1e-12, (rel(fa, a[:, 0]), rel(fb, b[:, 0]))
+
+
+def test_drag_louis():
+    from fphysics import FColumnPhysics
+    from surface import surface_drag
+    m, ue, vn, ths, z0 = _columns(2)
+    fp = FColumnPhysics(m, threads=1)
+    a, b, _ = surface_drag(_c3(ue), _c3(vn), _c3(m.theta), m.pi[None, :], m.lev, z0=z0[None, :],
+                           theta_s=ths[None, :], stability="louis")
+    fa, fb = fp.drag(ue, vn, m.theta, m.pi, z0, ths, "louis")
+    assert rel(fa, a[:, 0]) <= 1e-12 and rel(fb, b[:, 0]) <= 1e-12, (rel(fa, a[:, 0]), rel(fb, b[:, 0]))
+
+
+def test_mixing():
+    from fphysics import FColumnPhysics
+    from turbulence import vertical_mixing
+    m, ue, vn, _, _ = _columns(3)
+    m.k_max, m.ri_crit, m.mixing_length = 150.0, 0.3, 120.0     # instance state, not defaults
+    fp = FColumnPhysics(m, threads=1)
+    a, b, c, K = vertical_mixing(_c3(ue), _c3(vn), _c3(m.theta), m.pi[None, :], m.lev,
+                                 ri_crit=0.3, k_max=150.0, mixing_length=120.0)
+    assert (K[:, 0] > 0).any(), "no mixing anywhere: the test exercises nothing"
+    fa, fb, fc = fp.mixing(ue, vn, m.theta, m.pi)
+    r = (rel(fa, a[:, 0]), rel(fb, b[:, 0]), rel(fc, c[:, 0]))
+    assert max(r) <= 1e-12, r
+
+
+def test_physics_tend_full():
+    from fphysics import FColumnPhysics
+    m, _, _, ths, z0 = _columns(4)
+    m.z0 = z0[None, :]
+    m.theta_surface = ths[None, :]
+    ref = m.physics_tendencies(m.u, m.theta, m.pi)
+    got = FColumnPhysics(m, threads=1).tendencies(m.u, m.theta, m.pi)
+    r = [rel(g, x) for g, x in zip(got, ref)]
+    assert max(r) <= 1e-12, r
+
+
+def test_physics_threads():
+    from fphysics import FColumnPhysics
+    m, _, _, ths, z0 = _columns(5)
+    m.z0, m.theta_surface = z0[None, :], ths[None, :]
+    a = FColumnPhysics(m, threads=1).tendencies(m.u, m.theta, m.pi)
+    b = FColumnPhysics(m, threads=4).tendencies(m.u, m.theta, m.pi)
+    assert all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
 def main(names=None):
     tests = [(n, f) for n, f in globals().items()
              if n.startswith("test_") and callable(f) and (not names or n in names)]
