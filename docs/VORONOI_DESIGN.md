@@ -251,6 +251,53 @@ measured there and switched to the same form on 2026-12-06 (test P90).
   6 km detail away; the surface-pressure offset.
 - Record: `docs/RESEARCH_LOG.md`, 2026-12-10.
 
+## Fortran core (design approved by the user 2026-12-15)
+
+**User decisions.** "lets do fortran for the voronoi mesh"; scope "b in stages":
+the whole Voronoi time step moves to Fortran, in stages.
+
+**Why.** Speed enough for a daily mesh-D run, and code that maps line for line
+onto MPAS (itself Fortran), the published reference this prototype is built
+against. After V4f about 2 s of every large step on mesh D is NumPy that does
+not use threads (column physics, wind reconstruction and projection, lateral
+relaxation, step bookkeeping): a floor of ~2.4 h per simulated day on any
+number of threads. Porting only the existing C kernels would not move it.
+
+**Approaches considered.**
+- A. Fortran only for the NumPy remainder; keep the C kernels. Fastest to the
+  floor, but the core stays split across two compiled languages.
+- **B (chosen).** The remainder first, then port the C tendency and small
+  steps, then one Fortran call per large step. Python keeps mesh loading,
+  setup, I/O, edge-frame reading and verification.
+- C. Standalone Fortran model. Dropped: discards the Python tooling and the
+  reuse of production column code and verification.
+
+**Stages** (each with predictions written before code, as for V1-V4f):
+- **V4h** Column physics, wind reconstruction/projection and lateral relaxation
+  in a Fortran module. Gate: equal to the NumPy path to round-off; most of the
+  ~2 s per large step removed.
+- **V4i** The 3-D tendency and fused small steps ported from
+  `voronoi_kernels.c`. Gate: equal to the C path bit for bit or to round-off.
+- **V4j** The whole large step (RK stages, small steps, physics, relaxation)
+  in one Fortran call. Gate: equal to the V4f path to round-off over 24 h;
+  a mesh-D day measured at 26 and 42 threads.
+
+**Constraints.**
+- No installs on the school server: gfortran (gcc 11.5) and OpenMP are there.
+  Python calls Fortran through ctypes and `bind(C)`, built at first use, as
+  `cnh.py` builds the C kernels. Python 3.9, NumPy 1.24.
+- The desktop has no working compiler: Fortran tests run on the server.
+- Files on the school server stay under /data5/pierce/AINWP; Claude Science
+  compute runs on the homelab science container, the school server over SSH.
+- Runs share the server: nice 19, check load first, production first.
+- Nothing here enters production; `forecast.py` imports nothing from
+  `src/voronoi/`.
+
+**Left to the builder.** Module layout under `src/voronoi/fortran/`, array
+layout (Fortran column-major against NumPy's order, passed without copies),
+OpenMP loop structure, how test thresholds are set in each prediction file.
+The C path stays as the reference until the user retires it.
+
 ## Open questions for the user
 
 - Mesh generation for V3 needs a general spherical Delaunay
