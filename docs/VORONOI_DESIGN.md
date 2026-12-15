@@ -263,6 +263,19 @@ measured there and switched to the same form on 2026-12-06 (test P90).
 - **Built** with gfortran 16.2 and 11.4 in the cloud workspace; not yet
   built on the school server.
 
+## After V4i (2026-12-15)
+
+- **Tendency and small steps in Fortran, bit-identical to the C**
+  (`fsigma.py`, `fortran/vk_tend.f90`, `fortran/vk_small.f90`;
+  `use_fortran(threads, parts=("physics", "tendency", "small"))`).
+- **Not faster.** With the same compiler the Fortran kernels run 1.10-1.16x
+  the C's time. A mesh-D large step stays ~4-5 s on one thread here. Python
+  overhead per large step is ~0.1 s, so V4j (one call per step) can save
+  little; the cost is the small steps' arithmetic and memory traffic.
+- **Open:** the 26-thread server timing (server down 2026-12-15); whether to
+  do V4j as planned, keep the C kernels, or spend the effort on fewer passes
+  per small step.
+
 ## Fortran core (design approved by the user 2026-12-15)
 
 **User decisions.** "lets do fortran for the voronoi mesh"; scope "b in stages":

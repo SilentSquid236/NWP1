@@ -261,11 +261,18 @@ contains
 
     ! 9. dtheta: flux form horizontally, then vertical advection
     if (mass) then
-      call cell_div(int(nz), nc, ne, int(maxe), eoc, div_w, fth, wc2)
-      !$omp parallel do collapse(2) private(k, c) schedule(static)
+      ! the theta-flux divergence summed in the same pass, as the C
+      !$omp parallel do collapse(2) private(k, c, j, e, s, x) schedule(static)
       do k = 1, nz
         do c = 1, nc
-          dth(c, k) = 0.0_dp + ((-(wc2(c, k) - theta(c, k) * divf(c, k)) / pi(c)) &
+          s = 0.0_dp
+          do j = 1, maxe
+            e = eoc(j, c)
+            x = 0.0_dp
+            if (e > 0) x = fth(e, k)
+            s = s + x * div_w(j, c)
+          end do
+          dth(c, k) = 0.0_dp + ((-(s - theta(c, k) * divf(c, k)) / pi(c)) &
                                 - vadv(nc, nz, theta, sdot, ds, k, c))
         end do
       end do

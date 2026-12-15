@@ -210,6 +210,8 @@ NWP_Deployment_Package/
 |   |   |   |-- vk_api.f90                # (unannotated)
 |   |   |   |-- vk_kinds.f90              # (unannotated)
 |   |   |   |-- vk_physics.f90            # (unannotated)
+|   |   |   |-- vk_small.f90              # (unannotated)
+|   |   |   |-- vk_tend.f90               # (unannotated)
 |   |   |   `-- vk_winds.f90              # (unannotated)
 |   |   |-- meshes/
 |   |   |-- bench_v2.py                   # (unannotated)
@@ -218,6 +220,7 @@ NWP_Deployment_Package/
 |   |   |-- csigma.py                     # (unannotated)
 |   |   |-- fkernels.py                   # (unannotated)
 |   |   |-- fphysics.py                   # (unannotated)
+|   |   |-- fsigma.py                     # (unannotated)
 |   |   |-- make_v4b_mesh.py              # (unannotated)
 |   |   |-- mesh.py                       # (unannotated)
 |   |   |-- mesh_vr.py                    # (unannotated)
@@ -234,6 +237,7 @@ NWP_Deployment_Package/
 |   |   |-- run_v4c.py                    # (unannotated)
 |   |   |-- run_v4e.py                    # (unannotated)
 |   |   |-- run_v4h.py                    # (unannotated)
+|   |   |-- run_v4i.py                    # (unannotated)
 |   |   |-- score_v3c.py                  # (unannotated)
 |   |   |-- sigma_core.py                 # (unannotated)
 |   |   |-- sigma_regional.py             # (unannotated)
@@ -245,6 +249,7 @@ NWP_Deployment_Package/
 |   |   |-- test_v4d.py                   # suite for v4d.py
 |   |   |-- test_v4f.py                   # suite for v4f.py
 |   |   |-- test_v4h.py                   # suite for v4h.py
+|   |   |-- test_v4i.py                   # suite for v4i.py
 |   |   |-- test_voronoi.py               # suite for voronoi.py
 |   |   |-- v1_predictions.txt            # (unannotated)
 |   |   |-- v1_predictions_erratum.txt    # (unannotated)
@@ -293,6 +298,9 @@ NWP_Deployment_Package/
 |   |   |-- v4h_predictions.txt           # (unannotated)
 |   |   |-- v4h_result.txt                # (unannotated)
 |   |   |-- v4h_results.jsonl             # (unannotated)
+|   |   |-- v4i_predictions.txt           # (unannotated)
+|   |   |-- v4i_result.txt                # (unannotated)
+|   |   |-- v4i_results.jsonl             # (unannotated)
 |   |   `-- voronoi_kernels.c             # (unannotated)
 |   |-- autoregressive_dataset.py         # training pairs for the emulator; numeric f-hour sort  [SUPERSEDED]
 |   |-- forecast.py                       # end-to-end driver, sigma core over real terrain

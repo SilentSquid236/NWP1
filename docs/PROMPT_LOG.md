@@ -384,6 +384,8 @@ phase breaks.
 | — | "lets do fortran for the voronoi mesh" | **DIR** | Fortran chosen for the Voronoi core. The AI read the prototype and V4f result, found the remaining cost was NumPy physics rather than the C kernels, and set out three scopes (A: only the NumPy remainder; B: the whole step, in stages; C: a standalone Fortran model). |
 | — | "Lets do b in stages" | **DIR** | Scope B approved: V4h (physics and edge terms), V4i (C tendency and small steps), V4j (one call per large step). Design written into `docs/VORONOI_DESIGN.md`, plan in `docs/superpowers/plans/2026-12-15-voronoi-fortran-core.md`. |
 | — | "I will leave the design of how to complete the task up to you" | **DIR** | Execution method left to the AI: done inline in one session, stopping for the user after each stage. V4h built and tested (research log 2026-12-15): H1-H4 held, H5 (mesh-D cost) failed, 4.11 s vs <= 3.6 s; the C small steps now dominate. |
+| — | "yes" | **DIR** | Approves pushing the `voronoi-fortran-core` branch to GitHub (done; `main` untouched), a 26-thread timing on the school server in a scratch clone, and stage V4i. The server was unreachable over SSH. |
+| — | "schoolserver is down for maintence" | **OBS** | Server timing deferred; V4i built in the cloud workspace (research log 2026-12-15): bit-identical to the C, I6 (speed) failed. |
 **Observation.** Prompt 53 is 17 words (corrected 2026-10-18; previously 18) and is the most consequential
 instruction in the project. Before it, nine candidate causes had been patched
 and measured one at a time, all negative. After it, the failure was traced in

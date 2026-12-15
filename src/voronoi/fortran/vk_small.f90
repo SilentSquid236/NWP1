@@ -10,7 +10,7 @@
 module vk_small
   use, intrinsic :: iso_c_binding
   use vk_kinds
-  use vk_tend, only: vadv, cell_div
+  use vk_tend, only: vadv
   implicit none
 contains
 
@@ -33,7 +33,7 @@ contains
         p(nc, nz), lnp(nc, nz), t(nc, nz), phi(nc, nz), t0(nz), psi(nc, nz), fth(ne, nz), &
         dvu(nc, nz), dpi(nc), dth(nc, nz)
     integer(i8) :: c, e, a, b
-    integer :: k, j
+    integer :: k, j, m
     real(dp) :: asum, s, x, tl, w1, gpsi, glnp, tm, r, ff, total, dp_, part, tt, pn, tn
 
     asum = 0.0_dp
@@ -70,14 +70,24 @@ contains
         t0(k) = s / asum
       end do
       !$omp end parallel do
-      !$omp parallel do collapse(2) private(k, c) schedule(static)
+      ! psi and, in the same pass as the C, div u for the damping
+      !$omp parallel do collapse(2) private(k, c, m, e, s, x) schedule(static)
       do k = 1, nz
         do c = 1, nc
           psi(c, k) = phi(c, k) + rd * t0(k) * lnp(c, k)
+          if (has_nu /= 0) then
+            s = 0.0_dp
+            do m = 1, maxe
+              e = eoc(m, c)
+              x = 0.0_dp
+              if (e > 0) x = u(e, k)
+              s = s + x * div_w(m, c)
+            end do
+            dvu(c, k) = s
+          end if
         end do
       end do
       !$omp end parallel do
-      if (has_nu /= 0) call cell_div(int(nz), nc, ne, int(maxe), eoc, div_w, u, dvu)
       ! --- u forward ---
       w1 = real(j, dp) / real(nsub, dp)
       !$omp parallel do collapse(2) private(k, e, a, b, gpsi, glnp, tm, r) schedule(static)
@@ -116,8 +126,28 @@ contains
         end do
       end do
       !$omp end parallel do
-      call cell_div(int(nz), nc, ne, int(maxe), eoc, div_w, f, divf)
-      call cell_div(int(nz), nc, ne, int(maxe), eoc, div_w, fth, dth)   ! div(F theta) for now
+      ! div F and div(F theta) in one pass, as the C
+      !$omp parallel do collapse(2) private(k, c, m, e, s, x, ff, tt) schedule(static)
+      do k = 1, nz
+        do c = 1, nc
+          s = 0.0_dp
+          tt = 0.0_dp
+          do m = 1, maxe
+            e = eoc(m, c)
+            x = 0.0_dp
+            ff = 0.0_dp
+            if (e > 0) then
+              x = f(e, k)
+              ff = fth(e, k)
+            end if
+            s = s + x * div_w(m, c)
+            tt = tt + ff * div_w(m, c)
+          end do
+          divf(c, k) = s
+          dth(c, k) = tt                                       ! div(F theta) for now
+        end do
+      end do
+      !$omp end parallel do
       !$omp parallel do private(c, k, total, dp_, part) schedule(static)
       do c = 1, nc
         total = 0.0_dp

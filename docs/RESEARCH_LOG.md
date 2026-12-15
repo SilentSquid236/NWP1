@@ -6177,6 +6177,28 @@ Two threads: 2.39 s (V4f 4.02 s). A one-thread profile: C small steps 3.27 s, C 
 
 ---
 
+## 2026-12-15 — V4i: the Voronoi tendency and small steps in Fortran; bit-identical to the C, and slower
+
+**Context.** The user's "yes" after V4h approved pushing the branch, a 26-thread server timing and V4i. The branch was pushed; the school server was then down for maintenance ("schoolserver is down for maintence"), so V4i went ahead in the cloud workspace and the server timing waits.
+
+**Hypothesis** (`src/voronoi/v4i_predictions.txt`, md5 93ca5089, before any V4i code). A loop-for-loop translation of `vk_sigma_tend` and `vk_sigma_small` matches the C to rel <= 1e-14 (I1, I3), keeps rest at rest (I2), a 24 h JW06 run within 1e-6 m/s of the V4f path (I4), is thread-independent (I5), and takes a one-thread mesh-D large step to <= 3.5 s from V4h's 4.11 s (I6, stated as able to fail: the C was already compiled).
+
+**Method.** `fortran/vk_tend.f90`, `fortran/vk_small.f90`, `fsigma.FSigmaTendency` with the C object's interface; `use_fortran(..., parts=("physics", "tendency", "small"))`. Each tolerance checked; bit-identity recorded; mutation checks (a one-character change in the Fortran must fail a test).
+
+**Result.** I1-I5 held; I1 and I3 bit-identical (60/60 tendency arrays; every small-step case). I4: 7.3e-11 m/s. I6 failed: mesh D, 5.43 s one thread, 4.16 s two (V4h 4.58 s, 2.79 s). Probes, kernels alone, best of 5 interleaved:
+
+| | 1 thread F/C | 2 threads F/C |
+|---|---|---|
+| small steps, first translation | 1.21 | 1.36 |
+| tendency, first translation | 1.09 | 0.93 |
+| both, after restoring single passes, same compiler (gcc 16.2) | 1.10-1.15 | 1.10-1.16 |
+
+**Interpretation.** Two AI errors, both caught by the project's own checks. (1) The mutation check on the small steps did not fail: the tests used frozen lateral data, so the time interpolation of the specified zone was untested; a test with moving edge data now covers it ("suspect the test before the model"). (2) The "loop for loop" translation was not: three C loops had been split into two passes each; restoring them recovered most of the two-thread loss with results still bit-identical. The remaining 10-15 % is unexplained and was not tuned further. What this means for the plan: the Fortran port gains exactness and one language, not speed. V4h's profile puts Python overhead at ~0.1 s per large step, so V4j can remove little; the cost is the small-step arithmetic and memory traffic in any language.
+
+**Status.** V4i done; I6 failed. Waiting for the user's decision on V4j and for the server to return for the 26-thread timing.
+
+---
+
 ## 2026-12-05 — MFG: a moist first guess for the 12 km analysis; not adopted (the test period lacked the problem)
 
 **Context.** Prompts 275-276. Over 12-01 18Z to 12-03 06Z the 12 km analysis had a warm layer at 925-850 hPa (+1 to +3.5 K against the GFS f000 analysis) and T850 > T950 in 33-35 % of low-lying columns at 00/06/12Z, against GFS 6-14 % (none at 18Z; `inversion_check.txt`). Its first guess is the previous cycle's dry hydrostatic 12 km forecast at +6 h (fixed edges), which was up to +5.4 K warm at 900 hPa. The user asked to make the 12 km model moist; the product already is, so the test replaced the dry first-guess run.

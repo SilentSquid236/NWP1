@@ -1,0 +1,47 @@
+Test V4i -- result (2026-12-15). Predictions: v4i_predictions.txt (md5 93ca5089),
+written before any V4i code. Cloud workspace, 2 cores (shared; repeated
+timings of the same code vary by up to ~30 %); gfortran 16.2, Python 3.9,
+NumPy 1.24.4; the suite also passes with gfortran 11.4. Code:
+fortran/vk_tend.f90 (vkf_sigma_tend), fortran/vk_small.f90 (vkf_sigma_small),
+fsigma.FSigmaTendency, model.use_fortran(threads, parts=("physics",
+"tendency", "small")). Tests: test_v4i.py (9/9; the 24 h test run once with NWP_V4I_LONG=1). Raw: v4i_results.jsonl.
+
+I1  HELD, exceeded. Tendency, every mode x hyper_nu x theta_diffusion:
+    Fortran equals the C bit for bit (60/60 arrays). A deliberate one-
+    character mutation (qe factor 0.5000001) fails the test (rel 2.7e-7),
+    so the Fortran is what ran.
+I2  HELD. Rest over the 1500 m mountain: max |du| <= 1e-11 m/s/s.
+I3  HELD, exceeded. Small steps, ns = 6 and 12, with and without damping,
+    with frozen and with time-varying lateral data: bit-identical to the C.
+    Test defect found on the way: with frozen lateral data the time weight
+    of the specified-zone reset is never exercised (a mutation of it
+    passed); test_small_moving_edges added, and it catches the mutation.
+I4  HELD. 24 h JW06, ns = 6, all in Fortran vs the V4f path: max |du|
+    7.3e-11 m/s, the same number as V4h's H4 -- expected, since the
+    tendency and small steps are bit-identical to the C and only the
+    physics differs from V4f.
+I5  HELD. 1 and 4 threads bit-identical (tendency, small steps).
+I6  FAILED. Mesh D, ns = 12, JW06 (run_v4i.py):
+                               1 thread    2 threads
+      V4h (C tendency/small)   4.58 s      2.79 s
+      all Fortran              5.43 s      4.16 s
+    Predicted <= 3.5 s. Probe (kernels alone, interleaved, best of 5):
+      first translation: Fortran small steps 1.21x the C on 1 thread,
+      1.36x on 2; tendency 0.93-1.09x.
+    Mechanism found for part of it: the translation was not loop for loop
+    in three places (damping divergence, mass and theta-flux divergence,
+    tendency theta flux each split into two passes over memory). Restored
+    to the C's single passes (one change; still bit-identical). Then, with
+    the C rebuilt by the same compiler (gcc 16.2 for both): Fortran 1.10-
+    1.16x the C on both kernels, 1 and 2 threads. The remaining 10-15 % is
+    not explained; no second adjustment was made (the method: probe, don't
+    guess-tune). The cost table above was measured before the fusion.
+
+Interpretation. The port is exact (bit-identical), but on this machine the
+Fortran kernels are slower than the C, not faster. V4h's profile already
+showed Python overhead per large step at ~0.1 s; so V4j (one Fortran call
+per large step) can remove little time. The cost of a mesh-D step is the
+small-step arithmetic and memory traffic, in either language. What would
+change that is algorithmic (fewer passes per small step, a column-friendly
+memory layout) or more threads; the 26-thread server numbers are still not
+measured (server down for maintenance, 2026-12-15).
