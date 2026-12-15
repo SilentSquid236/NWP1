@@ -1,0 +1,37 @@
+Test V4i -- predictions (written 2026-12-15, before any V4i code). The
+adiabatic tendency and the fused small steps of the Voronoi core, ported from
+C (voronoi_kernels.c: vk_sigma_tend, vk_sigma_small) to Fortran.
+
+Why: after V4h a mesh-D large step (ns = 12, one thread) is 4.11 s, of which
+the C small steps take 3.27 s and the C tendency 1.69 s (profile,
+v4h_result.txt). The user's scope "b in stages" (2026-12-15) moves the whole
+step to Fortran; this is the second stage. The user said yes to V4i on
+2026-12-15 ("yes", after the V4h report).
+
+Design (fixed now):
+  * fortran/vk_tend.f90 (vk_sigma_tend) and fortran/vk_small.f90
+    (vk_sigma_small), translated loop for loop from the C, same order of
+    operations, same work arrays passed in from Python, NumPy (nz, n) as
+    a(n, nz). Index tables 1-based with 0 for padding (the C uses >= n).
+  * fsigma.FSigmaTendency: the same constructor and calls as
+    csigma.CSigmaTendency (__call__(u, theta, pi, mode) and small(...)), so
+    model.use_fortran(threads, parts=("physics", "tendency", "small"))
+    swaps it in for model._ck. The C path stays as the reference.
+  * Built -ffp-contract=off like the C; pow and log come from the same libm
+    in the same process, so bit-identical results are possible, not assumed.
+
+Predictions ("rel" = max |a - b| / max |b|; V4b test mesh unless named):
+  I1  Tendency, every mode (PGF, MASS, SLOW, FULL) x hyper_nu (stencil, off)
+      x theta_diffusion (tref, level_mean): Fortran vs C rel <= 1e-14.
+      Recorded also: whether it is bit-identical.
+  I2  Rest over the 1500 m mountain: Fortran FULL tendency max |du| <= 1e-11
+      m/s/s (as the C at V4d/V4e).
+  I3  One RK stage of small steps, ns = 6 and 12: Fortran vs C rel <= 1e-14.
+  I4  24 h JW06, ns = 6, everything in Fortran (physics + tendency + small)
+      vs the V4f path (C tendency, C small steps, NumPy physics): max |du|
+      at 24 h < 1e-6 m/s.
+  I5  1 and 4 threads bit-identical (tendency, small steps).
+  I6  Mesh D, ns = 12, one thread: a large step <= 3.5 s (V4h: 4.11 s).
+      (Can fail: the C was already compiled code; a straight translation
+      may run at the same speed. The gain would have to come from Fortran's
+      no-aliasing and from fewer passes; neither is certain.)
