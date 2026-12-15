@@ -251,6 +251,18 @@ measured there and switched to the same form on 2026-12-06 (test P90).
   6 km detail away; the surface-pressure offset.
 - Record: `docs/RESEARCH_LOG.md`, 2026-12-10.
 
+## After V4h (2026-12-15)
+
+- **Physics in Fortran, exact.** Cell winds, drag, mixing, land surface,
+  PAV, sponge, relaxation and the specified zone run in Fortran
+  (`model.use_fortran(threads)`; `fphysics.py`, `fortran/`). They equal NumPy
+  and production to 1e-12 or better; 24 h JW06 differs by 7e-11 m/s.
+- **Cost gate failed.** Mesh D, ns = 12: 4.11 s per large step on one thread
+  (V4f 5.31 s), 2.39 s on two. The C small steps (3.3 s) and tendency
+  (1.7 s) are now ~90 % of a step; V4i ports them.
+- **Built** with gfortran 16.2 and 11.4 in the cloud workspace; not yet
+  built on the school server.
+
 ## Fortran core (design approved by the user 2026-12-15)
 
 **User decisions.** "lets do fortran for the voronoi mesh"; scope "b in stages":

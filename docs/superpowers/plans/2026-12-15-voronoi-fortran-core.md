@@ -6,7 +6,7 @@
 
 **Architecture:** Fortran modules under `src/voronoi/fortran/`, built into one shared library at first use by `fkernels.py` (gfortran, as `ckernels.load()` builds the C), called through ctypes via `bind(C)` entry points in `vk_api.f90`. Python keeps mesh loading, setup, lateral-data interpolation, I/O and verification. Each stage switches on with a model method (`use_fortran(threads, parts=...)`) and is checked against the path it replaces; the NumPy and C paths stay untouched as references.
 
-**Tech Stack:** Fortran 2008 + OpenMP (gfortran from gcc 11.5), Python 3.9, NumPy 1.24, ctypes. Tests are scripts beside the module, as the rest of `src/voronoi/`.
+**Tech Stack:** Fortran (F2008 standard) with OpenMP (gfortran from gcc 11.5), Python 3.9, NumPy 1.24, ctypes. Tests are scripts beside the module, as the rest of `src/voronoi/`.
 
 **Spec:** `docs/VORONOI_DESIGN.md`, section "Fortran core (design approved by the user 2026-12-15)".
 

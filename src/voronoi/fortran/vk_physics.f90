@@ -265,6 +265,63 @@ contains
     !$omp end parallel do
   end subroutine vk_pav
 
+  ! Lateral relaxation term (RegionalVoronoiSigma): out = a + rate w (xb - x),
+  ! summed as NumPy does: a + ((rate * w) * (xb - x)).
+  subroutine vk_relax(n, nz, rate, w, a, x, xb, out)
+    integer(i8), intent(in) :: n
+    integer, intent(in) :: nz
+    real(dp), intent(in) :: rate, w(n), a(n, nz), x(n, nz), xb(n, nz)
+    real(dp), intent(out) :: out(n, nz)
+    integer(i8) :: i
+    integer :: k
+    !$omp parallel do private(i, k) schedule(static)
+    do k = 1, nz
+      do i = 1, n
+        out(i, k) = a(i, k) + (rate * w(i)) * (xb(i, k) - x(i, k))
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine vk_relax
+
+  ! Specified zone: out = xb where mask, else x (np.where(mask, xb, x)).
+  subroutine vk_spec(n, nz, mask, x, xb, out)
+    integer(i8), intent(in) :: n
+    integer, intent(in) :: nz
+    integer(c_int8_t), intent(in) :: mask(n)
+    real(dp), intent(in) :: x(n, nz), xb(n, nz)
+    real(dp), intent(out) :: out(n, nz)
+    integer(i8) :: i
+    integer :: k
+    !$omp parallel do private(i, k) schedule(static)
+    do k = 1, nz
+      do i = 1, n
+        if (mask(i) /= 0) then
+          out(i, k) = xb(i, k)
+        else
+          out(i, k) = x(i, k)
+        end if
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine vk_spec
+
+  ! Rayleigh sponge toward the frozen reference: out = a - s(k) (x - xref).
+  subroutine vk_sponge(n, nz, s, a, x, xref, out)
+    integer(i8), intent(in) :: n
+    integer, intent(in) :: nz
+    real(dp), intent(in) :: s(nz), a(n, nz), x(n, nz), xref(n, nz)
+    real(dp), intent(out) :: out(n, nz)
+    integer(i8) :: i
+    integer :: k
+    !$omp parallel do private(i, k) schedule(static)
+    do k = 1, nz
+      do i = 1, n
+        out(i, k) = a(i, k) - s(k) * (x(i, k) - xref(i, k))
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine vk_sponge
+
   ! The flux divergence of one column, added to out(cc, :) (vertical_mixing's
   ! mix(): zero flux through lid and ground). Arguments explicit, never by
   ! host association, so OpenMP-private arrays are the ones read.

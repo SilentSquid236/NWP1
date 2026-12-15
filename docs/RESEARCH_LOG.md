@@ -6150,6 +6150,33 @@ What this does *not* show is that resolution hurts. Untested candidates, in the 
 
 ---
 
+## 2026-12-15 — V4h: the Voronoi column physics in Fortran; exact, but the C small steps now set the cost
+
+**Context.** The user asked whether another language would help, then chose Fortran for the Voronoi core ("lets do fortran for the voronoi mesh") and, of three scopes, "b in stages": the whole large step moves to Fortran in three stages (V4h physics and edge terms, V4i the C tendency and small steps, V4j one call per large step). Design: `docs/VORONOI_DESIGN.md`, "Fortran core"; plan: `docs/superpowers/plans/2026-12-15-voronoi-fortran-core.md`. The AI's first answer had said the Voronoi core had no compiled code yet; reading the code showed `voronoi_kernels.c` (V4d-V4f), and the AI corrected itself before any design.
+
+**Hypothesis** (`src/voronoi/v4h_predictions.txt`, md5 2b1a4160, written before any physics code). The NumPy remainder of the split step (~2 s of a mesh-D large step, by V4f's projection) moves to Fortran exactly (H1-H4, against NumPy and the production functions imported live) and takes a one-thread mesh-D step from 5.25 s to at most 3.6 s, with at most 0.5 s outside threaded code (H5, stated as able to fail if the C small steps dominate).
+
+**Method.** `fkernels.py` builds `fortran/*.f90` with gfortran on first use (cache keyed by sources, flags, compiler; `-ffp-contract=off` as the C) and calls it through ctypes and `bind(C)`. `fphysics.py`: `FCellWinds`, `FColumnPhysics` (drag "cutoff"/"louis", Richardson mixing, force-restore land surface with the solar geometry left in Python, PAV, sponge, lateral relaxation, specified-zone reset). `model.use_fortran(threads)` switches them on; the NumPy path is untouched (test_v4b B2 still 0.0). Built and tested in the cloud workspace with gfortran 16.2 and again with gfortran 11.4 (the server runs gcc 11.5), Python 3.9, NumPy 1.24.4.
+
+**Result.**
+
+| | prediction | result |
+|---|---|---|
+| H1 cell winds | rel <= 1e-14, threads bit-identical | held |
+| H2 drag, mixing | rel <= 1e-12 | held, 3.5e-16..5e-16 |
+| H3 land surface, PAV | rel <= 1e-12, stable columns unchanged | held |
+| H4 one step / 24 h JW06 | rel <= 1e-12 / max \|du\| < 1e-6 m/s | held / 7.3e-11 m/s |
+| H5 mesh-D step, 1 thread | <= 3.6 s | **failed**: 4.11 s (V4f 5.31 s; 1.29x) |
+| H5 outside threaded code | <= 0.5 s | **failed**: 0.68 s (Amdahl estimate) |
+
+Two threads: 2.39 s (V4f 4.02 s). A one-thread profile: C small steps 3.27 s, C tendency 1.69 s, all Fortran pieces ~0.5 s.
+
+**Interpretation.** The port is exact, and the physics stopped being the cost: what V4f left as "~2 s of NumPy" was ~1.2 s, and it is now ~0.5 s and threaded. The prediction that failed rested on the AI's own V4f projection of the remainder, which was too high. The Amdahl estimate of the serial part counts the C kernels' imperfect two-thread scaling as serial, so it overstates it; it is still the measure the prediction named. What it does not show: anything about 26 or 42 threads (not run; the branch is not on the server).
+
+**Status.** V4h done; H1-H4 held, H5 failed. A mesh-D day projected at ~4.9 h on one thread and ~2.9 h on two (V4f ~6.3 h and ~4.4 h). Next, with the user's go-ahead: V4i, the C tendency and small steps in Fortran, which are now ~90 % of a step.
+
+---
+
 ## 2026-12-05 — MFG: a moist first guess for the 12 km analysis; not adopted (the test period lacked the problem)
 
 **Context.** Prompts 275-276. Over 12-01 18Z to 12-03 06Z the 12 km analysis had a warm layer at 925-850 hPa (+1 to +3.5 K against the GFS f000 analysis) and T850 > T950 in 33-35 % of low-lying columns at 00/06/12Z, against GFS 6-14 % (none at 18Z; `inversion_check.txt`). Its first guess is the previous cycle's dry hydrostatic 12 km forecast at +6 h (fixed edges), which was up to +5.4 K warm at 900 hPa. The user asked to make the 12 km model moist; the product already is, so the test replaced the dry first-guess run.

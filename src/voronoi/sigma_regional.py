@@ -126,9 +126,40 @@ class VoronoiSigmaPhysics(VoronoiSigma):
     def _col(a):
         return a[:, None, :]
 
+    # ---- V4h: Fortran (fphysics.py, fortran/); NumPy stays the reference ----
+    FORTRAN_PARTS = frozenset({"physics"})
+
+    def use_fortran(self, threads=None, parts=("physics",)):
+        """Run the given parts in Fortran: "physics" = cell winds, column
+        physics, land surface, PAV, sponge, lateral relaxation and the
+        specified-zone reset (stage V4h, v4h_predictions.txt)."""
+        parts = set(parts)
+        bad = parts - self.FORTRAN_PARTS
+        if bad:
+            raise ValueError(f"unknown Fortran parts {sorted(bad)}; known {sorted(self.FORTRAN_PARTS)}")
+        import fphysics
+        self._fp = fphysics.FColumnPhysics(self, threads)
+        self._fparts = parts
+        return self
+
+    def _f(self):
+        return getattr(self, "_fp", None)
+
+    def _project(self, ve, vn):
+        fp = self._f()
+        return (fp.wind if fp is not None else self.wind).project(ve, vn)
+
+    def _sponge(self, du, u):
+        fp = self._f()
+        if fp is not None:
+            return fp.sponge(du, u, self.u_ref, self.sponge)
+        return du - self.sponge * (u - self.u_ref)
+
     def physics_tendencies(self, u, theta, pi):
         """Cell (east, north) momentum tendencies and theta tendency from
         drag and mixing; returned at cells. Also returns the cell winds."""
+        if self._f() is not None:
+            return self._fp.tendencies(u, theta, pi)
         ue, vn = self.wind.reconstruct(u)
         due = np.zeros_like(ue)
         dvn = np.zeros_like(vn)
@@ -154,19 +185,21 @@ class VoronoiSigmaPhysics(VoronoiSigma):
         du, dth, dpi = super().tendencies(u, theta, pi)
         if self.drag or self.mixing:
             due, dvn, dthp, _, _ = self.physics_tendencies(u, theta, pi)
-            du = du + self.wind.project(due, dvn)
+            du = du + self._project(due, dvn)
             dth = dth + dthp
         if self.nu_dd is not None:
             o = self.ops
             du = du + self.nu_dd * o.grad(o.div(u))
         if self.sponge_on and self.u_ref is not None:
-            du = du - self.sponge * (u - self.u_ref)
+            du = self._sponge(du, u)
         return du, dth, dpi
 
     def step_land_surface(self, dt, t_mid):
         """Production land surface on the cell columns (PrimitiveSigma.
         _step_land_surface): ground temperature forward, lowest layer heated
         or cooled, theta_surface for the drag."""
+        if self._f() is not None:
+            return self._fp.land_surface(dt, t_mid)
         from surface import lowest_level_height
         lev = self.lev
         p1 = lev.p_top + lev.sigma[-1] * self.pi
@@ -184,6 +217,8 @@ class VoronoiSigmaPhysics(VoronoiSigma):
         """After the step, as PrimitiveSigma: land surface first, then the
         dry convective adjustment (production PAV), momentum mixed at cells;
         the change in the cell winds goes back to edges."""
+        if self._f() is not None:
+            return self._fp.adjust(dt, t_mid)
         if self.land_surface is not None and dt is not None:
             self.step_land_surface(dt, t_mid)
         if not self.convection:
@@ -224,7 +259,13 @@ class RegionalVoronoiSigma(VoronoiSigmaPhysics):
 
     def tendencies(self, u, theta, pi):
         du, dth, dpi = super().tendencies(u, theta, pi)
-        ub, tb, pb = self.lbc(self.time)
+        return self._relax(du, dth, dpi, u, theta, pi, *self.lbc(self.time))
+
+    def _relax(self, du, dth, dpi, u, theta, pi, ub, tb, pb):
+        fp = self._f()
+        if fp is not None:
+            return (fp.relax(du, u, ub, self.we, self.rate), fp.relax(dth, theta, tb, self.wc, self.rate),
+                    fp.relax(dpi, pi, pb, self.wc, self.rate))
         du = du + self.rate * self.we * (ub - u)
         dth = dth + self.rate * self.wc * (tb - theta)
         dpi = dpi + self.rate * self.wc * (pb - pi)
@@ -232,6 +273,10 @@ class RegionalVoronoiSigma(VoronoiSigmaPhysics):
 
     def _spec(self, u, theta, pi, t):
         ub, tb, pb = self.lbc(t)
+        fp = self._f()
+        if fp is not None:
+            return (fp.spec(u, ub, self.spec_e), fp.spec(theta, tb, self.spec_c),
+                    fp.spec(pi, pb, self.spec_c))
         return (np.where(self.spec_e, ub, u), np.where(self.spec_c, tb, theta),
                 np.where(self.spec_c, pb, pi))
 
@@ -282,15 +327,11 @@ class SplitRegionalVoronoiSigma(RegionalVoronoiSigma):
         du, dth, dpi = VoronoiSigma.tendencies(self, u, theta, pi, self.SLOW)
         if self.drag or self.mixing:
             due, dvn, dthp, _, _ = self.physics_tendencies(u, theta, pi)
-            du = du + self.wind.project(due, dvn)
+            du = du + self._project(due, dvn)
             dth = dth + dthp
         if self.sponge_on and self.u_ref is not None:
-            du = du - self.sponge * (u - self.u_ref)
-        ub, tb, pb = self.lbc(self.time)
-        du = du + self.rate * self.we * (ub - u)
-        dth = dth + self.rate * self.wc * (tb - theta)
-        dpi = dpi + self.rate * self.wc * (pb - pi)
-        return du, dth, dpi
+            du = self._sponge(du, u)
+        return self._relax(du, dth, dpi, u, theta, pi, *self.lbc(self.time))
 
     def step(self, dt=None):
         dt = self.dt

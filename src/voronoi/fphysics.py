@@ -181,3 +181,40 @@ class FColumnPhysics:
         th, a, b = self.pav(m.theta, ue, vn, m.pi)
         m.theta = th
         m.u = m.u + self.wind.project(a - ue, b - vn)
+
+    # ---- whole-array terms of the split step (H4) ----------------------------
+    @staticmethod
+    def _shape2(a):
+        a = f64(a)
+        return a, (1 if a.ndim == 1 else a.shape[0]), a.shape[-1]
+
+    def relax(self, a, x, xb, w, rate):
+        """a + rate * w * (xb - x); w per edge or cell, arrays (nz, n) or (n,)."""
+        a, nz, n = self._shape2(a)
+        out = np.empty_like(a)
+        self.lib.vkf_relax(_l(n), _i(nz), _d(rate), ptr(f64(w)), ptr(a), ptr(f64(x)),
+                           ptr(f64(xb)), ptr(out))
+        return out
+
+    def spec(self, x, xb, mask):
+        """np.where(mask, xb, x) for a mask per edge or cell."""
+        x, nz, n = self._shape2(x)
+        out = np.empty_like(x)
+        self.lib.vkf_spec(_l(n), _i(nz), ptr(self._mask(mask)), ptr(x),
+                          ptr(f64(xb)), ptr(out))
+        return out
+
+    def sponge(self, a, x, xref, s):
+        """a - s * (x - xref) with s one value per level."""
+        a, nz, n = self._shape2(a)
+        out = np.empty_like(a)
+        self.lib.vkf_sponge(_l(n), _i(nz), ptr(f64(np.reshape(s, -1))), ptr(a), ptr(f64(x)),
+                            ptr(f64(xref)), ptr(out))
+        return out
+
+    def _mask(self, mask):
+        cache = self.__dict__.setdefault("_masks", {})
+        key = id(mask)
+        if key not in cache or cache[key][0] is not mask:
+            cache[key] = (mask, fkernels.u8(mask))
+        return cache[key][1]

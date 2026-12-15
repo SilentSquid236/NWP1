@@ -106,4 +106,30 @@ contains
     call vk_pav(int(nz), nc, dsigma, tol, pi, theta, u, v)
   end subroutine vkf_pav
 
+  subroutine vkf_relax(n, nz, rate, w, a, x, xb, out) bind(C, name="vkf_relax")
+    integer(c_int64_t), value :: n
+    integer(c_int), value :: nz
+    real(c_double), value :: rate
+    real(c_double), intent(in) :: w(n), a(n, nz), x(n, nz), xb(n, nz)
+    real(c_double), intent(out) :: out(n, nz)
+    call vk_relax(n, int(nz), rate, w, a, x, xb, out)
+  end subroutine vkf_relax
+
+  subroutine vkf_spec(n, nz, mask, x, xb, out) bind(C, name="vkf_spec")
+    integer(c_int64_t), value :: n
+    integer(c_int), value :: nz
+    integer(c_int8_t), intent(in) :: mask(n)
+    real(c_double), intent(in) :: x(n, nz), xb(n, nz)
+    real(c_double), intent(out) :: out(n, nz)
+    call vk_spec(n, int(nz), mask, x, xb, out)
+  end subroutine vkf_spec
+
+  subroutine vkf_sponge(n, nz, s, a, x, xref, out) bind(C, name="vkf_sponge")
+    integer(c_int64_t), value :: n
+    integer(c_int), value :: nz
+    real(c_double), intent(in) :: s(nz), a(n, nz), x(n, nz), xref(n, nz)
+    real(c_double), intent(out) :: out(n, nz)
+    call vk_sponge(n, int(nz), s, a, x, xref, out)
+  end subroutine vkf_sponge
+
 end module vk_api

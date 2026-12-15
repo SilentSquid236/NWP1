@@ -1,0 +1,41 @@
+Test V4h -- result (2026-12-15). Predictions: v4h_predictions.txt (md5 2b1a4160),
+written before any V4h physics code. Cloud workspace, 2 cores; gfortran 16.2
+(conda-forge), Python 3.9, NumPy 1.24.4 (the server's Python and NumPy);
+the whole suite also builds and passes with gfortran 11.4 (the server's
+generation is gcc 11.5). Code: fkernels.py, fphysics.py, fortran/*.f90,
+model.use_fortran(threads) in sigma_regional.py. Tests: test_fkernels.py
+(5/5), test_v4h.py (16/16). Raw: v4h_results.jsonl.
+
+H1  HELD. Cell winds and projection equal CellWinds to rel <= 1e-14 (the
+    mesh has padded cells, so the padding path is exercised); forced singular
+    cells give 0; 1 and 4 threads bit-identical.
+H2  HELD. Drag ("cutoff", with and without theta_s; "louis") and vertical
+    mixing equal the production functions to rel 3.5e-16..5e-16 (libm vs
+    NumPy's SIMD log/pow, not bitwise). Columns built to reach every branch:
+    Ri_b < 0 in 3473 cells, 0..0.2 in 1319, >= 0.2 in 2178, 5 calm cells;
+    mixing Ri <= 0 at 871 interfaces, marginal 717, no shear 95.
+H3  HELD. Land-surface step at 15Z and 03Z and PAV with momentum equal
+    production to rel <= 1e-12; stable columns returned unchanged, value
+    for value.
+H4  HELD. One large step, JW06, everything on, ns = 6, with and without the
+    land surface: rel <= 1e-12 in u, theta, pi, Tg. 24 h JW06, ns = 6,
+    1992 steps: max |du| 7.3e-11 m/s (bound 1e-6). Also: 1 and 4 threads
+    bit-identical over two steps with the land surface on; the specified
+    zone equals the lateral data after a step.
+H5  FAILED (both parts). Mesh D (64 668 cells), ns = 12, dt 20.1 s, JW06:
+                          1 thread    2 threads
+      V4f path            5.31 s      4.02 s
+      Fortran physics     4.11 s      2.39 s
+    1.29x on one thread (predicted <= 3.6 s, i.e. >= 1.46x). Time outside
+    threaded code by Amdahl (2 T(2) - T(1)): 0.68 s (predicted <= 0.5 s).
+    The profile of a 1-thread Fortran step: C small steps 3.27 s, C
+    tendency 1.69 s, every Fortran piece together ~0.5 s. The physics
+    remainder V4f left was ~1.2 s, not the ~2 s v4f_result.txt projected;
+    the Amdahl estimate is inflated by the C kernels' own imperfect
+    2-thread scaling (V4f F4: 1.42x), so the true serial part is lower than
+    0.68 s, but the prediction named the estimate and it failed.
+
+Projection (not a prediction). A day on mesh D: ~4.9 h on one thread,
+~2.9 h on two (V4f: ~6.3 h and ~4.4 h). About 90 % of a step is now the C
+tendency and small steps, which is what V4i ports. A server measurement at
+26 threads waits until the branch reaches the server (the user's decision).

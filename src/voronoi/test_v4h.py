@@ -250,6 +250,96 @@ def test_adjust_full():
     assert max(r) <= 1e-12, r
 
 
+# ---- H4: the split step with Fortran physics ---------------------------------
+def split_model(ns=6, threads=1, land=False, seed=9):
+    """SplitRegionalVoronoiSigma on the test mesh, JW06 frozen as the
+    driving data (as run_v4e.py), C tendency on, everything on; with
+    land=True also a production land surface (Louis drag path)."""
+    from sigma_core import VoronoiSigma
+    from sigma_regional import SplitRegionalVoronoiSigma
+    r, op = regional()
+    probe = VoronoiSigma(r, op=op)
+    jablonowski_williamson(probe)
+    u0, th0, pi0 = probe.u.copy(), probe.theta.copy(), probe.pi.copy()
+    dt = probe.max_dt()
+    n_h = int(np.ceil(3600.0 / (ns * dt)))
+    m = SplitRegionalVoronoiSigma(r, op=op, phi_s=probe.phi_s.copy(), dt=3600.0 / n_h, ns=ns,
+                                  lbc=lambda t: (u0, th0, pi0))
+    rng = np.random.default_rng(seed)
+    m.u = u0 + rng.standard_normal(u0.shape) * 1.0
+    m.theta, m.pi = th0.copy(), pi0.copy()
+    m.theta[-3:] += np.array([[-0.5], [0.0], [0.8]])
+    if land:
+        lm = _with_land_surface(15, seed)
+        m.z0, m.land_surface, m.theta_surface = lm.z0, lm.land_surface, lm.theta_surface
+    m.use_c(threads)
+    return m
+
+
+def test_use_fortran_parts():
+    m = split_model()
+    try:
+        m.use_fortran(1, parts=("physics", "nonsense"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown part accepted")
+    assert m.use_fortran(1) is m and m._fparts == {"physics"}
+
+
+def test_v4h_step():
+    for land in (False, True):
+        a = split_model(land=land)
+        b = _copy_model(a)
+        b.use_fortran(1)
+        a.step()
+        b.step()
+        r = (rel(b.u, a.u), rel(b.theta, a.theta), rel(b.pi, a.pi))
+        assert max(r) <= 1e-12, (land, r)
+        if land:
+            assert rel(b.land_surface.Tg, a.land_surface.Tg) <= 1e-12
+
+
+def test_v4h_spec_zone():
+    m = split_model()
+    m.use_fortran(1)
+    m.step()
+    ub, tb, pb = m.lbc(m.time)
+    assert np.array_equal(m.u[:, m.spec_e], ub[:, m.spec_e])
+    assert np.array_equal(m.theta[:, m.spec_c], tb[:, m.spec_c])
+    assert np.array_equal(m.pi[m.spec_c], pb[m.spec_c])
+
+
+def test_v4h_threads():
+    a = split_model(land=True)
+    b = _copy_model(a)
+    a.use_fortran(1)
+    b.use_fortran(4)
+    for _ in range(2):
+        a.step()
+        b.step()
+    assert np.array_equal(a.u, b.u) and np.array_equal(a.theta, b.theta) and np.array_equal(a.pi, b.pi)
+
+
+def test_v4h_24h():
+    """H4, second half: 24 h JW06, ns = 6, max |du| < 1e-6 m/s against the
+    same run with NumPy physics. Long: runs only with NWP_V4H_LONG=1."""
+    if os.environ.get("NWP_V4H_LONG") != "1":
+        print("  (skipped: set NWP_V4H_LONG=1)")
+        return
+    a = split_model()
+    b = _copy_model(a)
+    b.use_fortran(2)
+    a._ck = type(a._ck)(a, 2)
+    n = int(round(24 * 3600 / a.dt))
+    for _ in range(n):
+        a.step()
+        b.step()
+    d = float(np.abs(b.u - a.u).max())
+    print(f"  24 h: steps {n}, max|du| {d:.3e} m/s, max|u| {np.abs(a.u).max():.2f}")
+    assert np.isfinite(d) and d < 1e-6, d
+
+
 def main(names=None):
     tests = [(n, f) for n, f in globals().items()
              if n.startswith("test_") and callable(f) and (not names or n in names)]

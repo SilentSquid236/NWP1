@@ -21,10 +21,16 @@ informative than the code.
 
 ```
 NWP_Deployment_Package/
-|-- data/                              # run outputs and caches (not in version control)
-|   |-- logs/
-|   `-- tensors_3d/
+|-- data/                              # run outputs and caches (not in version control) [not in this copy]
+|-- .superpowers/
+|   `-- sdd/
+|       `-- 2026-12-15-voronoi-fortran-core/
+|           |-- plan-path                 # (unannotated)
+|           `-- progress.md               # (unannotated)
 |-- docs/                              # the research record
+|   |-- superpowers/
+|   |   `-- plans/
+|   |       `-- 2026-12-15-voronoi-fortran-core.md # (unannotated)
 |   |-- AI_COLLABORATION.md               # defect taxonomy A-F for the AI-to-build study
 |   |-- CAM_DESIGN.md                     # draft design and staged roadmap toward a convection-allowing model (for review)
 |   |-- CAPABILITIES.md                   # what the model can and cannot do, stated up front
@@ -200,11 +206,18 @@ NWP_Deployment_Package/
 |   |   |-- test_surface_similarity.py    # tests: similarity diagnostics and the operator methods
 |   |   `-- test_verification.py          # suite for verification.py
 |   |-- voronoi/
+|   |   |-- fortran/
+|   |   |   |-- vk_api.f90                # (unannotated)
+|   |   |   |-- vk_kinds.f90              # (unannotated)
+|   |   |   |-- vk_physics.f90            # (unannotated)
+|   |   |   `-- vk_winds.f90              # (unannotated)
 |   |   |-- meshes/
 |   |   |-- bench_v2.py                   # (unannotated)
 |   |   |-- check_v3a.py                  # (unannotated)
 |   |   |-- ckernels.py                   # (unannotated)
 |   |   |-- csigma.py                     # (unannotated)
+|   |   |-- fkernels.py                   # (unannotated)
+|   |   |-- fphysics.py                   # (unannotated)
 |   |   |-- make_v4b_mesh.py              # (unannotated)
 |   |   |-- mesh.py                       # (unannotated)
 |   |   |-- mesh_vr.py                    # (unannotated)
@@ -220,15 +233,18 @@ NWP_Deployment_Package/
 |   |   |-- run_v4b.py                    # (unannotated)
 |   |   |-- run_v4c.py                    # (unannotated)
 |   |   |-- run_v4e.py                    # (unannotated)
+|   |   |-- run_v4h.py                    # (unannotated)
 |   |   |-- score_v3c.py                  # (unannotated)
 |   |   |-- sigma_core.py                 # (unannotated)
 |   |   |-- sigma_regional.py             # (unannotated)
 |   |   |-- swe.py                        # (unannotated)
 |   |   |-- test_ckernels.py              # suite for ckernels.py
+|   |   |-- test_fkernels.py              # suite for fkernels.py
 |   |   |-- test_fused.py                 # suite for fused.py
 |   |   |-- test_v4b.py                   # suite for v4b.py
 |   |   |-- test_v4d.py                   # suite for v4d.py
 |   |   |-- test_v4f.py                   # suite for v4f.py
+|   |   |-- test_v4h.py                   # suite for v4h.py
 |   |   |-- test_voronoi.py               # suite for voronoi.py
 |   |   |-- v1_predictions.txt            # (unannotated)
 |   |   |-- v1_predictions_erratum.txt    # (unannotated)
@@ -274,6 +290,9 @@ NWP_Deployment_Package/
 |   |   |-- v4f_predictions.txt           # (unannotated)
 |   |   |-- v4f_result.txt                # (unannotated)
 |   |   |-- v4f_results.jsonl             # (unannotated)
+|   |   |-- v4h_predictions.txt           # (unannotated)
+|   |   |-- v4h_result.txt                # (unannotated)
+|   |   |-- v4h_results.jsonl             # (unannotated)
 |   |   `-- voronoi_kernels.c             # (unannotated)
 |   |-- autoregressive_dataset.py         # training pairs for the emulator; numeric f-hour sort  [SUPERSEDED]
 |   |-- forecast.py                       # end-to-end driver, sigma core over real terrain
@@ -294,7 +313,6 @@ NWP_Deployment_Package/
 |   |-- train_autoregressive.py           # emulator training loop  [SUPERSEDED by the physics core]
 |   |-- verify.py                         # verify a forecast against observations and archive the pairs
 |   `-- verify_pending.py                 # verifies every archived forecast whose window has closed, once
-|-- state/
 |-- tools/                             # maintenance scripts
 |   |-- ad_aggregate.py                   # pool verification archives over cycles: per-lead bias/RMSE, A against B (tests AD, AE20, AH, AI)
 |   |-- ae_analysis.py                    # per-case heating scores: RMSE, bias swing, persistence wins, interior daytime wind (test AE)
