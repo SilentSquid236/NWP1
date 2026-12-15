@@ -169,6 +169,87 @@ def test_physics_threads():
     assert all(np.array_equal(x, y) for x, y in zip(a, b))
 
 
+# ---- H3: land surface and PAV convective adjustment --------------------------
+def _with_land_surface(hour, seed=6):
+    """A JW06 model with a production ForceRestoreSurface on (1, nCells),
+    built as run_v4c.py does; land on ~60 % of cells, ground temperature
+    perturbed so the heat flux takes both signs."""
+    from datetime import datetime
+    from land_surface import ForceRestoreSurface
+    from surface import lowest_level_height
+    from constants import P0, KAPPA
+    m = jw_state(seed)
+    r = regional()[0]
+    rng = np.random.default_rng(seed)
+    nc = m.theta.shape[1]
+    land = rng.random(nc) < 0.6
+    z0 = np.where(land, 1.0, 0.0002)
+    m.z0 = z0[None, :]
+    lev = m.lev
+    p1 = lev.p_top + lev.sigma[-1] * m.pi
+    z1 = lowest_level_height(m.theta[:, None, :], m.pi[None, :], lev)
+    ls = ForceRestoreSurface(np.degrees(r.latCell)[None, :], np.degrees(r.lonCell)[None, :],
+                             land[None, :], datetime(2026, 7, 1, hour),
+                             (m.theta[-1] * (p1 / P0) ** KAPPA)[None, :], z1, z0=z0[None, :])
+    ls.Tg = ls.Tg + rng.uniform(-8.0, 8.0, (1, nc))
+    m.land_surface = ls
+    m.theta_surface = ls.Tg / ((lev.p_top + m.pi[None, :]) / P0) ** KAPPA
+    return m
+
+
+def _copy_model(m):
+    import copy
+    c = copy.copy(m)
+    c.u, c.theta, c.pi = m.u.copy(), m.theta.copy(), m.pi.copy()
+    c.theta_surface = None if m.theta_surface is None else m.theta_surface.copy()
+    if m.land_surface is not None:
+        c.land_surface = copy.copy(m.land_surface)
+        c.land_surface.Tg = m.land_surface.Tg.copy()
+        c.land_surface.T2 = m.land_surface.T2.copy()
+    return c
+
+
+def test_land_surface():
+    from fphysics import FColumnPhysics
+    for hour in (15, 3):
+        m = _with_land_surface(hour)
+        a, b = _copy_model(m), _copy_model(m)
+        a.step_land_surface(60.0, 1800.0)
+        FColumnPhysics(b, threads=1).land_surface(60.0, 1800.0)
+        r = (rel(b.theta[-1], a.theta[-1]), rel(b.land_surface.Tg, a.land_surface.Tg),
+             rel(b.theta_surface, a.theta_surface))
+        assert max(r) <= 1e-12, (hour, r)
+        assert np.array_equal(b.theta[:-1], a.theta[:-1])
+        assert np.abs(a.theta[-1] - m.theta[-1]).max() > 0, "land surface changed nothing"
+
+
+def test_pav():
+    from fphysics import FColumnPhysics
+    from convection import dry_convective_adjustment_pav
+    m, ue, vn, _, _ = _columns(7)
+    th = m.theta.copy()
+    th[:, :3] = np.sort(th[:, :3], axis=0)[::-1]          # three strictly stable columns
+    th[-6:, 10:20] -= np.linspace(0, 2, 6)[:, None]        # deep unstable layers
+    ref_t, ref_u, ref_v, info = dry_convective_adjustment_pav(
+        _c3(th), _c3(ue), _c3(vn), m.pi[None, :], m.lev, mix_momentum=True)
+    assert info["columns"] > 0
+    ft, fu, fv = FColumnPhysics(m, threads=1).pav(th, ue, vn, m.pi)
+    r = (rel(ft, ref_t[:, 0]), rel(fu, ref_u[:, 0]), rel(fv, ref_v[:, 0]))
+    assert max(r) <= 1e-12, r
+    assert np.array_equal(ft[:, :3], th[:, :3]) and np.array_equal(fu[:, :3], ue[:, :3])
+
+
+def test_adjust_full():
+    from fphysics import FColumnPhysics
+    m = _with_land_surface(15, seed=8)
+    m.theta[-4:, 30:60] -= np.linspace(0, 1.5, 4)[:, None]
+    a, b = _copy_model(m), _copy_model(m)
+    a.adjust(60.0, 1800.0)
+    FColumnPhysics(b, threads=1).adjust(60.0, 1800.0)
+    r = (rel(b.u, a.u), rel(b.theta, a.theta), rel(b.land_surface.Tg, a.land_surface.Tg))
+    assert max(r) <= 1e-12, r
+
+
 def main(names=None):
     tests = [(n, f) for n, f in globals().items()
              if n.startswith("test_") and callable(f) and (not names or n in names)]

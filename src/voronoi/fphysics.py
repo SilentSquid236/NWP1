@@ -134,3 +134,50 @@ class FColumnPhysics:
         if m.mixing:
             self._mix_into(due, dvn, dth, ue, vn, theta, pi)
         return due, dvn, dth, ue, vn
+
+    # ---- land surface and convective adjustment (H3) ------------------------
+    def land_surface(self, dt, t_mid):
+        """VoronoiSigmaPhysics.step_land_surface(dt, t_mid): the lowest
+        layer heated or cooled, the ground temperature stepped in the
+        production ForceRestoreSurface's own arrays, theta_surface set. The
+        solar geometry (ls.sw_down) stays in Python; ls.last is not filled."""
+        import math
+        from land_surface import SIGMA_SB, EPS_G, U_MIN, TAU_D
+        m, ls = self.model, self.model.land_surface
+        self.lib.vkf_land_constants(_d(SIGMA_SB), _d(EPS_G), _d(U_MIN))
+        ue, vn = self.wind.reconstruct(m.u[-1:])
+        sw = self._cells(ls.sw_down(t_mid + 0.5 * dt))
+        theta = f64(m.theta)
+        tg = self._cells(ls.Tg).copy()
+        thg = np.empty(self.nc)
+        self.lib.vkf_land_surface(
+            _i(self.nz), _l(self.nc), ptr(self.sigma), ptr(self.sigma_half),
+            ptr(f64(m.lev.dsigma)), _d(self.p_top), ptr(fkernels.u8(self._cells(ls.land))),
+            ptr(self._cells(ls.z0)), _d(ls.C_G), _d(ls.albedo), _d(ls.ef), _d(ls.eps_a),
+            _i(int(ls.long_tail)), _d(2.0 * math.pi / TAU_D), ptr(sw), ptr(f64(ue[0])),
+            ptr(f64(vn[0])), ptr(f64(m.pi)), _d(dt), ptr(theta), ptr(tg),
+            ptr(self._cells(ls.T2)), ptr(thg))
+        m.theta = theta
+        ls.Tg = tg.reshape(1, -1)
+        m.theta_surface = thg.reshape(1, -1)
+
+    def pav(self, theta, ue, vn, pi, tol=1e-10):
+        """dry_convective_adjustment_pav(..., mix_momentum=True) ->
+        (theta, ue, vn) as new arrays; the inputs are not modified."""
+        th, u, v = (np.array(a, dtype=np.float64, order="C") for a in (theta, ue, vn))
+        self.lib.vkf_pav(_i(self.nz), _l(self.nc), ptr(f64(self.model.lev.dsigma)), _d(tol),
+                         ptr(f64(pi)), ptr(th), ptr(u), ptr(v))
+        return th, u, v
+
+    def adjust(self, dt=None, t_mid=None):
+        """VoronoiSigmaPhysics.adjust: land surface first, then PAV with
+        momentum mixed at cells; the change in cell winds goes back to edges."""
+        m = self.model
+        if m.land_surface is not None and dt is not None:
+            self.land_surface(dt, t_mid)
+        if not m.convection:
+            return
+        ue, vn = self.wind.reconstruct(m.u)
+        th, a, b = self.pav(m.theta, ue, vn, m.pi)
+        m.theta = th
+        m.u = m.u + self.wind.project(a - ue, b - vn)

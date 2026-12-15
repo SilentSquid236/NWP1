@@ -7,12 +7,15 @@
 ! Column pressure: p = p_top + sigma pi, half levels sigma_half (nz + 1).
 module vk_physics
   use vk_kinds
+  use, intrinsic :: iso_c_binding, only: c_int8_t
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf
   implicit none
   real(dp), parameter :: von_karman = 0.4_dp
   real(dp) :: louis_b = -1.0_dp, louis_d = -1.0_dp, &
               louis_cm = -1.0_dp, louis_ch = -1.0_dp
   integer, parameter :: stab_none = 0, stab_cutoff = 1, stab_louis = 2
+  ! land_surface.py module constants, set from Python (vkf_land_constants)
+  real(dp) :: sigma_sb = -1.0_dp, eps_g = -1.0_dp, u_min = -1.0_dp
 contains
 
   ! T at full levels and the half-level pressures of one column.
@@ -136,6 +139,131 @@ contains
     end do
     !$omp end parallel do
   end subroutine vk_mixing
+
+  ! VoronoiSigmaPhysics.step_land_surface + ForceRestoreSurface.step
+  ! (land_surface.py), per cell. sw: shortwave down, as
+  ! ForceRestoreSurface.sw_down(t_mid + 0.5 dt) gives it (solar geometry stays
+  ! in Python). u1, v1: lowest-level cell winds. On return theta(:, nz) has
+  ! the heating added, tg the new ground temperature, theta_g = tg_new / ex_s.
+  subroutine vk_land_surface(nz, nc, sigma, sigma_half, dsigma, p_top, land, z0, &
+      c_g, albedo, ef, eps_a, long_tail, omega, sw, u1, v1, pi, dt, theta, tg, t2, theta_g)
+    integer, intent(in) :: nz, long_tail
+    integer(i8), intent(in) :: nc
+    real(dp), intent(in) :: sigma(nz), sigma_half(nz + 1), dsigma(nz), p_top
+    integer(c_int8_t), intent(in) :: land(nc)
+    real(dp), intent(in) :: z0(nc), c_g, albedo, ef, eps_a, omega, dt
+    real(dp), intent(in) :: sw(nc), u1(nc), v1(nc), pi(nc), t2(nc)
+    real(dp), intent(inout) :: theta(nc, nz), tg(nc)
+    real(dp), intent(out) :: theta_g(nc)
+    integer(i8) :: c
+    integer :: k
+    real(dp) :: p(nz), ph(nz + 1), t(nz), th(nz)
+    real(dp) :: z1, p1, dp1, ps, ex_s, ta, thg, uu, a2, ri, zz, pos, neg, fh, ch, &
+                rho, h, lw_dn, rn, le, dtg, tg_new, rate
+    !$omp parallel do private(c, k, p, ph, t, th, z1, p1, dp1, ps, ex_s, ta, thg, uu, a2, &
+    !$omp   ri, zz, pos, neg, fh, ch, rho, h, lw_dn, rn, le, dtg, tg_new, rate) schedule(static)
+    do c = 1, nc
+      do k = 1, nz
+        th(k) = theta(c, k)
+      end do
+      call column_tp(nz, sigma, sigma_half, p_top, pi(c), th, p, ph, t)
+      z1 = rd * t(nz) / grav * log(ph(nz + 1) / p(nz))
+      p1 = p_top + sigma(nz) * pi(c)
+      dp1 = dsigma(nz) * pi(c)
+      ps = p_top + pi(c)
+      ex_s = (ps / p0) ** kappa
+      ta = th(nz) * (p1 / p0) ** kappa
+      thg = tg(c) / ex_s
+      uu = max(hypot(u1(c), v1(c)), u_min)
+      a2 = (0.4_dp / log(max(z1, 2.0_dp * z0(c)) / z0(c))) ** 2
+      ri = grav * z1 * (th(nz) - thg) / (th(nz) * uu ** 2)
+      zz = z1 / z0(c)
+      pos = max(ri, 0.0_dp)
+      neg = min(ri, 0.0_dp)
+      if (ri >= 0.0_dp) then                       ! louis_heat
+        fh = 1.0_dp / (1.0_dp + 3.0_dp * louis_b * pos * sqrt(1.0_dp + louis_d * pos))
+      else
+        fh = 1.0_dp - 3.0_dp * louis_b * neg / (1.0_dp + 3.0_dp * louis_b * louis_ch * a2 &
+                                                * sqrt(-neg * zz))
+      end if
+      if (long_tail /= 0 .and. ri > 0.0_dp) then   ! louis_momentum, stable side
+        fh = 1.0_dp / (1.0_dp + 2.0_dp * louis_b * pos / sqrt(1.0_dp + louis_d * pos))
+      end if
+      ch = a2 * fh
+      rho = ps / (rd * tg(c))
+      h = rho * cp * ch * uu * (thg - th(nz)) * ex_s
+      lw_dn = eps_a * sigma_sb * ta ** 4.0_dp
+      rn = (1.0_dp - albedo) * sw(c) + eps_g * (lw_dn - sigma_sb * tg(c) ** 4.0_dp)
+      le = ef * max(rn, 0.0_dp)
+      dtg = c_g * (rn - h - le) - omega * (tg(c) - t2(c))
+      if (land(c) /= 0) then
+        tg_new = tg(c) + dt * dtg
+      else
+        tg_new = t2(c)
+      end if
+      rate = grav * h / (cp * dp1) * (p0 / p1) ** kappa
+      theta(c, nz) = th(nz) + dt * rate
+      tg(c) = tg_new
+      theta_g(c) = tg_new / ex_s
+    end do
+    !$omp end parallel do
+  end subroutine vk_land_surface
+
+  ! dry_convective_adjustment_pav (convection.py) with momentum, in place:
+  ! pool-adjacent-violators from the ground up, mass weights dsigma * pi.
+  ! Columns with no interface unstable by more than tol are not touched.
+  subroutine vk_pav(nz, nc, dsigma, tol, pi, theta, u, v)
+    integer, intent(in) :: nz
+    integer(i8), intent(in) :: nc
+    real(dp), intent(in) :: dsigma(nz), tol, pi(nc)
+    real(dp), intent(inout) :: theta(nc, nz), u(nc, nz), v(nc, nz)
+    integer(i8) :: c
+    integer :: j, k, top, b, nxt, start(nz)
+    real(dp) :: sw(nz), st(nz), su(nz), sv(nz), wk, upper, lower
+    logical :: bad
+    !$omp parallel do private(c, j, k, top, b, nxt, start, sw, st, su, sv, wk, upper, &
+    !$omp   lower, bad) schedule(dynamic, 64)
+    do c = 1, nc
+      bad = .false.
+      do k = 1, nz - 1
+        if (theta(c, k) < theta(c, k + 1) - tol) bad = .true.
+      end do
+      if (.not. bad) cycle
+      top = 0
+      do j = 0, nz - 1
+        k = nz - j
+        top = top + 1
+        wk = dsigma(k) * pi(c)
+        sw(top) = wk
+        st(top) = wk * theta(c, k)
+        su(top) = wk * u(c, k)
+        sv(top) = wk * v(c, k)
+        start(top) = j
+        do while (top >= 2)
+          upper = st(top) / sw(top)
+          lower = st(top - 1) / sw(top - 1)
+          if (.not. (upper < lower - tol)) exit
+          sw(top - 1) = sw(top - 1) + sw(top)
+          st(top - 1) = st(top - 1) + st(top)
+          su(top - 1) = su(top - 1) + su(top)
+          sv(top - 1) = sv(top - 1) + sv(top)
+          top = top - 1
+        end do
+      end do
+      b = 1
+      do j = 0, nz - 1
+        k = nz - j
+        nxt = min(b + 1, nz)
+        if (b + 1 <= top) then
+          if (start(nxt) == j) b = b + 1
+        end if
+        theta(c, k) = st(b) / sw(b)
+        u(c, k) = su(b) / sw(b)
+        v(c, k) = sv(b) / sw(b)
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine vk_pav
 
   ! The flux divergence of one column, added to out(cc, :) (vertical_mixing's
   ! mix(): zero flux through lid and ground). Arguments explicit, never by

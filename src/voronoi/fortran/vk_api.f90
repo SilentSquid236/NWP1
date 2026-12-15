@@ -77,4 +77,33 @@ contains
                    ue, vn, theta, pi, due, dvn, dth)
   end subroutine vkf_mixing
 
+  subroutine vkf_land_constants(sigma_sb_, eps_g_, u_min_) bind(C, name="vkf_land_constants")
+    real(c_double), value :: sigma_sb_, eps_g_, u_min_
+    sigma_sb = sigma_sb_; eps_g = eps_g_; u_min = u_min_
+  end subroutine vkf_land_constants
+
+  subroutine vkf_land_surface(nz, nc, sigma, sigma_half, dsigma, p_top, land, z0, c_g, &
+      albedo, ef, eps_a, long_tail, omega, sw, u1, v1, pi, dt, theta, tg, t2, theta_g) &
+      bind(C, name="vkf_land_surface")
+    integer(c_int), value :: nz, long_tail
+    integer(c_int64_t), value :: nc
+    real(c_double), value :: p_top, c_g, albedo, ef, eps_a, omega, dt
+    real(c_double), intent(in) :: sigma(nz), sigma_half(nz + 1), dsigma(nz)
+    integer(c_int8_t), intent(in) :: land(nc)
+    real(c_double), intent(in) :: z0(nc), sw(nc), u1(nc), v1(nc), pi(nc), t2(nc)
+    real(c_double), intent(inout) :: theta(nc, nz), tg(nc)
+    real(c_double), intent(out) :: theta_g(nc)
+    call vk_land_surface(int(nz), nc, sigma, sigma_half, dsigma, p_top, land, z0, c_g, &
+        albedo, ef, eps_a, int(long_tail), omega, sw, u1, v1, pi, dt, theta, tg, t2, theta_g)
+  end subroutine vkf_land_surface
+
+  subroutine vkf_pav(nz, nc, dsigma, tol, pi, theta, u, v) bind(C, name="vkf_pav")
+    integer(c_int), value :: nz
+    integer(c_int64_t), value :: nc
+    real(c_double), value :: tol
+    real(c_double), intent(in) :: dsigma(nz), pi(nc)
+    real(c_double), intent(inout) :: theta(nc, nz), u(nc, nz), v(nc, nz)
+    call vk_pav(int(nz), nc, dsigma, tol, pi, theta, u, v)
+  end subroutine vkf_pav
+
 end module vk_api
